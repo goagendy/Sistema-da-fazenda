@@ -1,0 +1,115 @@
+const express = require('express');
+const { pool } = require('../db');
+const { autenticar } = require('../middleware/auth');
+const v = require('../validation');
+
+const router = express.Router();
+router.use(autenticar);
+
+function validar(b) {
+  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !['dinheiro','pix','boleto','cartão','transferência'].includes(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
+}
+router.param('id', (req,res,next,id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
+router.get('/:id', async (req,res,next) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM transacoes WHERE id=$1 AND usuario_id=$2', [req.params.id,req.usuario.id]);
+    return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Transação não encontrada.' });
+  } catch(e) { next(e); }
+});
+router.patch('/:id/pagar', async (req,res,next) => {
+  try {
+    const { rows } = await pool.query("UPDATE transacoes SET status='pago', atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id]);
+    return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Conta pendente não encontrada.' });
+  } catch(e) { next(e); }
+});
+// GET /api/transacoes — filtros: busca, tipo, status, categoria, de, ate, pagina
+router.get('/', async (req, res) => {
+  try {
+    const { busca, tipo, status, categoria, de, ate } = req.query;
+    const pagina = Math.min(1000000, Math.max(1, parseInt(req.query.pagina) || 1));
+    const porPagina = Math.max(1, Math.min(100, parseInt(req.query.porPagina) || 20));
+    if ((de && !v.date(de)) || (ate && !v.date(ate)) || (categoria && !v.integer(categoria)) || (de && ate && de > ate)) return res.status(400).json({ erro: 'Filtro inválido.' });
+    const params = [req.usuario.id];
+    let where = 't.usuario_id = $1';
+    const add = v => { params.push(v); return `$${params.length}`; };
+    if (busca) where += ` AND t.descricao ILIKE ${add('%' + busca + '%')}`;
+    if (tipo) where += ` AND t.tipo = ${add(tipo)}`;
+    if (status) where += ` AND t.status = ${add(status)}`;
+    if (categoria) where += ` AND t.categoria_id = ${add(categoria)}`;
+    if (de) where += ` AND t.data >= ${add(de)}`;
+    if (ate) where += ` AND t.data <= ${add(ate)}`;
+
+    const { rows: totalRows } = await pool.query(`SELECT count(*)::int AS total FROM transacoes t WHERE ${where}`, params);
+    const sql = `SELECT t.*, c.nome AS categoria_nome, c.cor AS categoria_cor
+                 FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
+                 WHERE ${where} ORDER BY t.data DESC, t.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    const { rows } = await pool.query(sql, [...params, porPagina, (pagina - 1) * porPagina]);
+    res.json({ transacoes: rows, total: totalRows[0].total, pagina, porPagina });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: 'Erro ao listar transações.' });
+  }
+});
+
+// POST /api/transacoes
+router.post('/', async (req, res) => {
+  const erros = validar(req.body || {});
+  if (erros.length) return res.status(400).json({ erro: erros.join(' ') });
+  try {
+    const b = req.body;
+    if (b.categoria_id) {
+      const c = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND tipo=$2', [b.categoria_id,b.tipo]);
+      if (!c.rowCount) return res.status(400).json({ erro: 'Categoria incompatível com o tipo.' });
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO transacoes (usuario_id, tipo, categoria_id, descricao, valor, data, vencimento, status, forma_pagamento, observacoes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [req.usuario.id, b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
+      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: 'Erro ao criar transação.' });
+  }
+});
+
+// PUT /api/transacoes/:id
+router.put('/:id', async (req, res) => {
+  const erros = validar(req.body || {});
+  if (erros.length) return res.status(400).json({ erro: erros.join(' ') });
+  try {
+    const b = req.body;
+    if (b.categoria_id) {
+      const c = await pool.query('SELECT 1 FROM categorias WHERE id=$1 AND tipo=$2', [b.categoria_id,b.tipo]);
+      if (!c.rowCount) return res.status(400).json({ erro: 'Categoria incompatível com o tipo.' });
+    }
+    const { rows } = await pool.query(
+      `UPDATE transacoes SET tipo=$1, categoria_id=$2, descricao=$3, valor=$4, data=$5,
+              vencimento=$6, status=$7, forma_pagamento=$8, observacoes=$9, atualizado_em=now()
+       WHERE id=$10 AND usuario_id=$11 RETURNING *`,
+      [b.tipo, b.categoria_id || null, b.descricao.trim(), Number(b.valor), b.data,
+      b.vencimento || null, b.status, b.forma_pagamento || 'dinheiro', b.observacoes || null,
+      req.params.id, req.usuario.id]
+    );
+    if (!rows[0]) return res.status(404).json({ erro: 'Transação não encontrada.' });
+    res.json(rows[0]);
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: 'Erro ao atualizar transação.' });
+  }
+});
+
+// DELETE /api/transacoes/:id
+router.delete('/:id', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
+    if (!rowCount) return res.status(404).json({ erro: 'Transação não encontrada.' });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: 'Erro ao excluir transação.' });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,93 @@
+// Cria o schema do banco (idempotente) — usado no deploy do Render e localmente
+const { pool } = require('./index');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS usuarios (
+  id SERIAL PRIMARY KEY,
+  username VARCHAR(60) UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  nome VARCHAR(120) NOT NULL DEFAULT '',
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS categorias (
+  id SERIAL PRIMARY KEY,
+  nome VARCHAR(80) NOT NULL UNIQUE,
+  tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('receita','despesa')),
+  cor VARCHAR(9) NOT NULL DEFAULT '#2e7d32'
+);
+
+CREATE TABLE IF NOT EXISTS sessoes (
+  id UUID PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  expira_em TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessoes_expira ON sessoes(expira_em);
+
+CREATE TABLE IF NOT EXISTS transacoes (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('receita','despesa')),
+  categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
+  descricao VARCHAR(200) NOT NULL,
+  valor NUMERIC(12,2) NOT NULL CHECK (valor > 0),
+  data DATE NOT NULL,
+  vencimento DATE,
+  status VARCHAR(12) NOT NULL DEFAULT 'pago' CHECK (status IN ('pago','pendente','cancelado')),
+  forma_pagamento VARCHAR(30) NOT NULL DEFAULT 'dinheiro',
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_trans_data ON transacoes(data);
+CREATE INDEX IF NOT EXISTS idx_trans_status ON transacoes(status);
+CREATE INDEX IF NOT EXISTS idx_trans_usuario_data ON transacoes(usuario_id, data);
+
+CREATE TABLE IF NOT EXISTS orcamentos (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+  ano INTEGER NOT NULL,
+  mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+  valor_limite NUMERIC(12,2) NOT NULL CHECK (valor_limite >= 0),
+  UNIQUE (usuario_id, categoria_id, ano, mes)
+);
+
+CREATE TABLE IF NOT EXISTS metas (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  titulo VARCHAR(120) NOT NULL,
+  valor_alvo NUMERIC(12,2) NOT NULL CHECK (valor_alvo > 0),
+  valor_atual NUMERIC(12,2) NOT NULL DEFAULT 0,
+  prazo DATE,
+  concluida BOOLEAN NOT NULL DEFAULT false,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS despesas_projetadas (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  descricao VARCHAR(200) NOT NULL,
+  valor NUMERIC(12,2) NOT NULL CHECK (valor > 0),
+  data_prevista DATE NOT NULL,
+  categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`;
+
+async function init() {
+  const client = await pool.connect();
+  try {
+    await client.query(SCHEMA);
+    console.log('✅ Schema criado/verificado com sucesso.');
+  } finally {
+    client.release();
+  }
+}
+
+if (require.main === module) {
+  init().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
+}
+
+module.exports = { init };

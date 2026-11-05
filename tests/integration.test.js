@@ -1,0 +1,180 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const { Pool } = require('pg');
+test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_URL }, async t => {
+  const url = new URL(process.env.TEST_DATABASE_URL);
+  if (!url.pathname.endsWith('_test')) throw new Error('Use um banco exclusivo com nome terminado em _test.');
+  const admin = new Pool({ connectionString: url.href });
+  const schema = 'review_' + randomBytes(6).toString('hex');
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  url.searchParams.set('options', `-c search_path=${schema}`);
+  process.env.DATABASE_URL = url.href;
+  process.env.JWT_SECRET = randomBytes(48).toString('hex');
+  process.env.SEED_USERNAME = 'review_admin';
+  process.env.SEED_PASSWORD = randomBytes(24).toString('hex');
+  process.env.NODE_ENV = 'test';
+  const { start } = require('../src/server');
+  const { pool } = require('../src/db');
+  let server;
+  t.after(async () => {
+    if (server) await new Promise(resolve => server.close(resolve));
+    await pool.end();
+    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    await admin.end();
+  });
+  server = await start(0);
+  let base = `http://127.0.0.1:${server.address().port}`;
+  let token, cookie, recCat, desCat, transaction, pending;
+  const call = async (path, method = 'GET', body, auth = token) => {
+    const r = await fetch(base + path, { method, headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = r.headers.get('content-type')?.includes('application/json') ? await r.json() : await r.text();
+    return { status: r.status, data, headers: r.headers };
+  };
+  const movement = (extra = {}) => ({ tipo: 'receita', categoria_id: recCat, descricao: 'Venda de leite', valor: '1000.10', data: '2026-11-04', status: 'pago', forma_pagamento: 'pix', ...extra });
+  await t.test('servidor, health, arquivos e rotas protegidas', async () => {
+    assert.equal((await call('/health')).data.database, 'ok');
+    assert.equal((await call('/live')).data.status, 'ok');
+    assert.equal((await call('/')).status, 200);
+    assert.equal((await call('/img/inexistente.svg')).status, 404);
+    for (const p of ['/api/dashboard','/api/transacoes','/api/relatorios','/api/contas','/api/resultados','/api/planejamento/categorias','/api/planejamento/metas','/api/planejamento/orcamentos','/api/planejamento/projetadas']) assert.equal((await call(p)).status, 401, p);
+  });
+  await t.test('login inválido, válido, cookie HttpOnly e sessão autenticada', async () => {
+    assert.equal((await call('/api/auth/login','POST',{ username: {}, password: 'x' })).status,400);
+    assert.equal((await call('/api/auth/login','POST',{ username: 'review_admin', password: 'incorreta' })).status,401);
+    const r = await call('/api/auth/login','POST',{ username: process.env.SEED_USERNAME,password: process.env.SEED_PASSWORD });
+    assert.equal(r.status,200); token=r.data.token; cookie=r.headers.get('set-cookie').split(';')[0];
+    assert.match(r.headers.get('set-cookie'),/HttpOnly/); assert.match(r.headers.get('set-cookie'),/SameSite=Strict/);
+    assert.equal((await call('/api/auth/me')).data.usuario.username,'review_admin');
+    const cookieRes=await fetch(base+'/api/auth/me',{headers:{cookie}}); assert.equal(cookieRes.status,200);
+    assert.equal((await call('/api/auth/me','GET',undefined,'invalido')).status,401);
+  });
+  await t.test('categorias, CRUD, datas e validação de entradas', async () => {
+    const cats=(await call('/api/planejamento/categorias')).data; recCat=cats.find(c=>c.tipo==='receita').id; desCat=cats.find(c=>c.tipo==='despesa').id;
+    for (const extra of [{ valor: 'Infinity' }, { valor: -1 }, { descricao: ' ' }, { descricao: {} }, { data: '2026-02-30' }, { categoria_id: desCat }, { status: 'inventado' }, { observacoes: {} }]) assert.equal((await call('/api/transacoes','POST',movement(extra))).status,400,JSON.stringify(extra));
+    const created=await call('/api/transacoes','POST',movement()); assert.equal(created.status,201); transaction=created.data;
+    assert.equal(transaction.valor,1000.1); assert.equal(transaction.data,'2026-11-04');
+    const updated=await call('/api/transacoes/'+transaction.id,'PUT',movement({ descricao: 'Venda editada' })); assert.equal(updated.status,200);
+    assert.equal((await call('/api/transacoes/'+transaction.id)).data.descricao,'Venda editada');
+    const tmp=await call('/api/transacoes','POST',movement()); assert.equal((await call('/api/transacoes/'+tmp.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/transacoes/'+tmp.data.id)).status,404);
+  });
+  await t.test('cálculos de caixa, pendências, categorias, filtros e série mensal', async () => {
+    await call('/api/transacoes','POST',movement({ tipo:'despesa',categoria_id:desCat,valor:'200.05' }));
+    pending=(await call('/api/transacoes','POST',movement({ tipo:'despesa',categoria_id:desCat,valor:'50.10',status:'pendente',vencimento:'2020-01-01' }))).data;
+    await call('/api/transacoes','POST',movement({ valor: 30,status:'pendente' }));
+    await call('/api/transacoes','POST',movement({ valor: 99999,status:'cancelado' }));
+    await call('/api/transacoes','POST',movement({ valor: 777,data:'2025-11-04' }));
+    await call('/api/transacoes','POST',movement({ valor: 888,data:'2026-12-01' }));
+    const r=await call('/api/dashboard?ano=2026&mes=11'); assert.equal(r.status,200);
+    assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.resumo.despesas,200.05); assert.ok(Math.abs(r.data.resumo.saldo-800.05)<1e-9);
+    assert.equal(r.data.resumo.aPagar,50.1); assert.equal(r.data.resumo.aReceber,30); assert.equal(r.data.resumo.pendentesQtd,2);
+    assert.ok(r.data.serie12.every(s=>s.mes>='2025-12'&&s.mes<='2026-11'));
+    assert.equal(r.data.despesasPorCategoria[0].total,200.05);
+    const rows=(await call('/api/transacoes?de=2026-11-01&ate=2026-11-30')).data; assert.equal(rows.total,5);
+    assert.equal((await call('/api/transacoes?porPagina=-1')).data.porPagina,1);
+    assert.equal((await call('/api/dashboard?mes=13')).status,400);
+    assert.equal((await call('/api/transacoes?de=2026-02-30')).status,400);
+    assert.equal((await call('/api/dashboard?ano=2025&mes=11')).data.resumo.receitas,777);
+    assert.equal((await call('/api/dashboard?ano=2026')).data.resumo.receitas,1888.1);
+  });
+  await t.test('relatórios e CSV seguro', async () => {
+    const r=await call('/api/relatorios?ano=2026&mes=11'); assert.equal(r.status,200); assert.equal(r.data.resumo.receitas,1000.1); assert.equal(r.data.porMes['2026-11'].despesas,200.05);
+    const x=(await call('/api/transacoes','POST',movement({ descricao:'=HYPERLINK("exemplo")',valor:1 }))).data;
+    const csv=await call('/api/relatorios?ano=2026&mes=11&formato=csv'); assert.equal(csv.status,200); assert.match(csv.data,/'=HYPERLINK/); assert.match(csv.data,/2026-11-04/);
+    await call('/api/transacoes/'+x.id,'DELETE');
+  });
+  await t.test('contas, baixa idempotente e resultados anuais', async () => {
+    const r=await call('/api/contas?ano=2026&mes=11'); assert.equal(r.data.total,50.1); assert.equal(r.data.atrasadas,1);
+    assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH')).status,200);
+    assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH')).status,404);
+    assert.equal((await call('/api/contas?ano=2026&mes=11')).data.total,0);
+    const results=await call('/api/resultados?ano=2026'); assert.equal(results.status,200); assert.equal(results.data.anual['2025'].receitas,777); assert.equal(results.data.anual['2026'].despesas,250.15);
+  });
+  await t.test('orçamentos, metas e despesas projetadas', async () => {
+    const b=await call('/api/planejamento/orcamentos','POST',{categoria_id:desCat,ano:2026,mes:11,valor_limite:500}); assert.equal(b.status,201);
+    assert.equal((await call('/api/planejamento/orcamentos?ano=2026&mes=11')).data[0].gasto,250.15);
+    assert.equal((await call('/api/planejamento/orcamentos','POST',{categoria_id:desCat,ano:2026,mes:13,valor_limite:500})).status,400);
+    const m=await call('/api/planejamento/metas','POST',{titulo:'Trator',valor_alvo:10000,valor_atual:100,prazo:'2027-01-01'}); assert.equal(m.status,201);
+    assert.equal((await call('/api/planejamento/metas/'+m.data.id,'PUT',{valor_atual:200,concluida:false})).data.valor_atual,200);
+    assert.equal((await call('/api/planejamento/metas/'+m.data.id,'PUT',{valor_atual:-10})).status,400);
+    assert.equal((await call('/api/planejamento/metas','POST',{titulo:'inválida',valor_alvo:100,prazo:'2026-02-30'})).status,400);
+    assert.equal((await call('/api/planejamento/metas/'+m.data.id,'DELETE')).status,200);
+    const p=await call('/api/planejamento/projetadas','POST',{descricao:'Vacinação',valor:25,data_prevista:'2026-12-01',categoria_id:desCat}); assert.equal(p.status,201);
+    const both=await Promise.all([call('/api/planejamento/projetadas/'+p.data.id+'/realizar','POST'),call('/api/planejamento/projetadas/'+p.data.id+'/realizar','POST')]); assert.deepEqual(both.map(r=>r.status).sort(),[201,404]);
+    assert.equal((await call('/api/planejamento/projetadas')).data.length,0);
+    assert.equal((await call('/api/planejamento/orcamentos/'+b.data.id,'DELETE')).status,200);
+  });
+  await t.test('isolamento por usuário, SQL injection e origem externa', async () => {
+    const bcrypt=require('bcryptjs'); const jwt=require('jsonwebtoken'); const {randomUUID}=require('crypto');
+    const u=(await pool.query("INSERT INTO usuarios (username,password_hash) VALUES ($1,$2) RETURNING id",['outro',await bcrypt.hash('unicaSenha12345',4)])).rows[0];
+    const jti=randomUUID(); await pool.query("INSERT INTO sessoes VALUES ($1,$2,now()+interval '1 hour')",[jti,u.id]);
+    const other=jwt.sign({id:u.id},process.env.JWT_SECRET,{jwtid:jti,expiresIn:'1h'});
+    for (const method of ['GET','PUT','DELETE']) assert.equal((await call('/api/transacoes/'+transaction.id,method,method==='PUT'?movement():undefined,other)).status,404);
+    assert.equal((await call('/api/transacoes?busca='+encodeURIComponent("' OR 1=1 --"))).data.total,0);
+    const r=await fetch(base+'/api/transacoes',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:'https://externo.invalid'},body:JSON.stringify(movement())}); assert.equal(r.status,403);
+  });
+  await t.test('falhas assíncronas retornam JSON sem derrubar servidor e health retorna 503',async()=>{
+    const original=pool.query.bind(pool);
+    pool.query=async(sql,...args)=>{ if(sql==='SELECT 1'||sql.startsWith('SELECT * FROM metas')) throw new Error('falha simulada'); return original(sql,...args); };
+    try { assert.equal((await call('/live')).status,200); assert.equal((await call('/health')).status,503); assert.equal((await call('/api/planejamento/metas')).status,500); }
+    finally { pool.query=original; }
+    assert.equal((await call('/health')).status,200);
+  });
+  await t.test('reinício e seed repetido preservam dados financeiros e sessão',async()=>{
+    const before=(await pool.query('SELECT count(*)::int AS n, sum(valor)::text AS total FROM transacoes')).rows[0];
+    await new Promise(resolve=>server.close(resolve)); server=await start(0); base=`http://127.0.0.1:${server.address().port}`;
+    assert.deepEqual((await pool.query('SELECT count(*)::int AS n, sum(valor)::text AS total FROM transacoes')).rows[0],before);
+    assert.equal((await call('/api/transacoes/'+transaction.id)).data.descricao,'Venda editada');
+  });
+  await t.test('navegador: login, dashboard, lançamento, edição, gráficos e responsividade',{skip:!process.env.TEST_BROWSER},async()=>{
+    const { chromium }=require('playwright-core'); const fs=require('fs');
+    const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined),headless:true});
+    const page=await browser.newPage({viewport:{width:1440,height:1000}}); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    try {
+      await page.goto(base); await page.locator('#login-usuario').fill(process.env.SEED_USERNAME); await page.locator('#login-senha').fill(process.env.SEED_PASSWORD); await page.locator('#form-login button').click();
+      await page.locator('#app').waitFor({state:'visible'}); await page.locator('#cards-resumo .valor').first().waitFor();
+      assert.equal(await page.locator('.pagina:visible').count(),1);
+      assert.equal(await page.evaluate(()=>Object.values(graficos).filter(g=>g?.canvas).length),3);
+      assert.equal(await page.evaluate(()=>esc('<img src=x onerror=alert(1)>')), '&lt;img src=x onerror=alert(1)&gt;');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('token')),null);
+      const payload='<img src=x onerror="window.__xss=1">';
+      const malicious=(await call('/api/transacoes','POST',movement({descricao:payload,valor:1}))).data;
+      await page.locator('#filtro-ano').selectOption('2026'); await page.locator('#filtro-mes').selectOption('11');
+      await page.locator('#btn-dashboard-trans').click(); await page.locator('#tr-desc').fill('Lançamento pelo dashboard'); await page.locator('#tr-valor').fill('123.45'); await page.locator('#tr-data').fill('2026-11-04'); await page.locator('#form-trans button[type=submit]').click();
+      await page.locator('#modal-trans').waitFor({state:'hidden'}); await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('registrada'));
+      await page.locator('[data-pagina=transacoes]').click(); await page.getByRole('cell',{name:'Lançamento pelo dashboard',exact:true}).waitFor();
+      const row=page.locator('#tabela-trans tbody tr').filter({hasText:'Lançamento pelo dashboard'}); await row.getByTitle('Editar').click(); await page.locator('#tr-desc').fill('Lançamento editado no navegador'); await page.locator('#form-trans button[type=submit]').click(); await page.locator('#modal-trans').waitFor({state:'hidden'}); await page.getByRole('cell',{name:'Lançamento editado no navegador',exact:true}).waitFor();
+      assert.equal(await page.locator('#tabela-trans img').count(),0); assert.equal(await page.evaluate(()=>window.__xss),undefined);
+      await call('/api/transacoes/'+malicious.id,'DELETE');
+      await page.locator('[data-pagina=relatorios]').click(); await page.locator('#tabela-rel tbody tr').first().waitFor();
+      const download=page.waitForEvent('download'); await page.locator('#btn-rel-csv').click(); assert.match((await download).suggestedFilename(),/\.csv$/);
+      await page.locator('[data-pagina=planejamento]').click(); await page.locator('#orc-valor').fill('700'); await page.locator('#btn-orc-salvar').click(); await page.locator('#lista-orcamentos .linha-item').first().waitFor();
+      await page.locator('[data-aba=metas]').click(); await page.locator('#meta-titulo').fill('Meta no navegador'); await page.locator('#meta-alvo').fill('500'); await page.locator('#meta-atual').fill('50'); await page.locator('#form-meta button').click(); await page.locator('#lista-metas strong').filter({hasText:'Meta no navegador'}).waitFor();
+      await page.locator('[data-aba=projetadas]').click(); await page.locator('#proj-desc').fill('Projeção no navegador'); await page.locator('#proj-valor').fill('35'); await page.locator('#proj-data').fill('2026-12-01'); await page.locator('#form-proj button').click(); await page.getByText('Projeção no navegador',{exact:true}).waitFor();
+      for(const p of ['relatorios','planejamento','contas','resultados','dashboard']) { await page.locator(`[data-pagina=${p}]`).click(); await page.waitForTimeout(200); assert.equal(await page.locator('.pagina:visible').count(),1); }
+      await page.waitForTimeout(1200);
+      assert.equal(await page.evaluate(()=>graficos.linha.data.labels.length),12);
+      fs.mkdirSync('artifacts',{recursive:true}); await page.screenshot({path:'artifacts/dashboard-desktop.png',fullPage:true});
+      await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(800); await page.screenshot({path:'artifacts/dashboard-mobile.png',fullPage:true});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      await page.locator('#btn-menu').click(); await page.locator('#btn-logout').click(); await page.locator('#tela-login').waitFor({state:'visible'});
+      assert.equal(errors.length,0,errors.join('\n'));
+    } finally { await browser.close(); }
+  });
+  await t.test('token expirado rejeitado', async()=>{
+    const jwt=require('jsonwebtoken'); const expired=jwt.sign({id:1},process.env.JWT_SECRET,{expiresIn:-1});
+    assert.equal((await call('/api/auth/me','GET',undefined,expired)).status,401);
+  });
+  await t.test('logout revoga token e cookie no servidor',async()=>{
+    assert.equal((await call('/api/auth/logout','POST')).status,200);
+    assert.equal((await call('/api/auth/me')).status,401);
+    const r=await fetch(base+'/api/auth/me',{headers:{cookie}}); assert.equal(r.status,401);
+  });
+  await t.test('limite de tentativas de login',async()=>{
+    let last;
+    for(let i=0;i<11;i++) last=await call('/api/auth/login','POST',{username:'inexistente',password:'incorreta'},null);
+    assert.equal(last.status,429);
+  });
+});

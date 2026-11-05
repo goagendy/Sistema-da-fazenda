@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.local-pg/
+.local-db/
+artifacts/
+coverage/
+test-results/
+*.dump
+*.sql
+.npm-cache/
+*.log
+.DS_Store

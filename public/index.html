@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fazenda Alto Alegre — Controle Financeiro</title>
+  <meta name="description" content="Sistema de controle financeiro da Fazenda Alto Alegre">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- Tela de login -->
+  <div id="tela-login" class="tela-login">
+    <div class="login-cena" aria-hidden="true">
+      <div class="sol"></div>
+      <div class="ceu"></div>
+      <div class="colinas c1"></div>
+      <div class="colinas c2"></div>
+      <div class="vaca-svg">
+        <svg id="vaca-grande" viewBox="0 0 200 140" xmlns="http://www.w3.org/2000/svg">
+          <!-- vaca branca estilizada -->
+          <ellipse cx="95" cy="100" rx="55" ry="28" fill="#fdfbf5"/>
+          <ellipse cx="150" cy="92" rx="24" ry="20" fill="#fdfbf5"/>
+          <path d="M150 72 q10 -14 22 -10 q2 8 -6 12 q10 2 8 10 q-12 4 -24 -4 z" fill="#fdfbf5"/>
+          <ellipse cx="158" cy="84" rx="7" ry="7" fill="#4e342e"/>
+          <circle cx="160" cy="82" r="2" fill="#212121"/>
+          <path d="M55 100 q-18 2 -22 18 q16 4 28 -6" fill="#fdfbf5"/>
+          <rect x="62" y="112" width="9" height="24" rx="4" fill="#e8e2d4"/>
+          <rect x="88" y="114" width="9" height="22" rx="4" fill="#e8e2d4"/>
+          <rect x="116" y="114" width="9" height="22" rx="4" fill="#e8e2d4"/>
+          <rect x="136" y="110" width="9" height="26" rx="4" fill="#e8e2d4"/>
+          <ellipse cx="92" cy="92" rx="14" ry="10" fill="#f3ede0"/>
+        </svg>
+      </div>
+      <div class="cerca"></div>
+    </div>
+    <form id="form-login" class="login-card">
+      <h1>🚜 Fazenda Alto Alegre</h1>
+      <p class="sub">Controle Financeiro</p>
+      <label>Usuário
+        <input type="text" id="login-usuario" autocomplete="username" required>
+      </label>
+      <label>Senha
+        <input type="password" id="login-senha" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn-primario">Entrar</button>
+      <p id="login-erro" class="erro" hidden></p>
+      <p class="dica">Acesse com o usuário e a senha cadastrados pelo administrador.</p>
+    </form>
+  </div>
+
+  <!-- Aplicação -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="marca">
+        <span class="marca-icone">🚜</span>
+        <div><strong>Fazenda</strong><small>Alto Alegre</small></div>
+      </div>
+      <nav>
+        <a href="#" data-pagina="dashboard" class="ativo">📊 Dashboard</a>
+        <a href="#" data-pagina="transacoes">💰 Transações</a>
+        <a href="#" data-pagina="relatorios">📈 Relatórios</a>
+        <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
+        <a href="#" data-pagina="contas">📅 Contas</a>
+        <a href="#" data-pagina="resultados">🏆 Resultados</a>
+      </nav>
+      <button id="btn-logout" class="btn btn-sair">Sair ⎋</button>
+    </aside>
+    <div class="veu-mobile" id="veu-mobile" hidden></div>
+
+    <main class="principal">
+      <header class="topo">
+        <button id="btn-menu" class="btn-menu" aria-label="Abrir menu">☰</button>
+        <h2 id="titulo-pagina">Dashboard</h2>
+        <div class="filtros-periodo">
+          <select id="filtro-mes" aria-label="Mês"></select>
+          <select id="filtro-ano" aria-label="Ano"></select>
+        </div>
+        <span id="ola-usuario" class="ola"></span>
+      </header>
+
+      <!-- DASHBOARD -->
+      <section id="pagina-dashboard" class="pagina ativo">
+        <div class="hero-dashboard" aria-hidden="true">
+          <div class="hero-sol"></div>
+          <div class="hero-colina a"></div>
+          <div class="hero-colina b"></div>
+          <div class="hero-vaca">
+            <svg viewBox="0 0 200 140"><use href="#vaca-grande"/></svg>
+          </div>
+        </div>
+        <div class="barra-acoes"><button class="btn btn-primario" id="btn-dashboard-trans">+ Lançamento financeiro</button><p>Saldo de caixa: somente movimentações pagas. Pendências são exibidas separadamente.</p></div>
+        <div class="cards" id="cards-resumo"></div>
+        <div class="grade-graficos">
+          <div class="card grafico-card"><h3>Receitas × Despesas (12 meses)</h3><canvas id="graf-linha"></canvas></div>
+          <div class="card grafico-card"><h3>Despesas por categoria</h3><canvas id="graf-categorias"></canvas></div>
+          <div class="card grafico-card"><h3>Evolução do saldo</h3><canvas id="graf-saldo"></canvas></div>
+          <div class="card" id="card-pendentes"><h3>Contas pendentes</h3><div id="lista-pendentes"></div></div>
+        </div>
+      </section>
+
+      <!-- TRANSAÇÕES -->
+      <section id="pagina-transacoes" class="pagina">
+        <div class="barra-acoes">
+          <input type="search" id="busca-trans" placeholder="🔎 Buscar por descrição...">
+          <select id="filtro-tipo"><option value="">Todos os tipos</option><option value="receita">Receitas</option><option value="despesa">Despesas</option></select>
+          <select id="filtro-status"><option value="">Todos os status</option><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
+          <select id="filtro-cat-trans"></select>
+          <button class="btn btn-primario" id="btn-nova-trans">+ Nova transação</button>
+        </div>
+        <div class="card tabela-card">
+          <table id="tabela-trans">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Forma</th><th>Status</th><th>Valor</th><th>Ações</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="paginacao" id="paginacao"></div>
+        </div>
+      </section>
+
+      <!-- RELATÓRIOS -->
+      <section id="pagina-relatorios" class="pagina">
+        <div class="barra-acoes">
+          <select id="rel-tipo"><option value="mes">Relatório mensal</option><option value="ano">Relatório anual</option></select>
+          <button class="btn btn-primario" id="btn-rel-gerar">Gerar</button>
+          <button class="btn btn-dourado" id="btn-rel-csv">⬇ Exportar CSV</button>
+        </div>
+        <div class="cards" id="rel-resumo"></div>
+        <div class="grade-graficos">
+          <div class="card grafico-card"><h3>Por categoria</h3><canvas id="graf-rel-cat"></canvas></div>
+          <div class="card tabela-card"><h3>Detalhamento</h3><table id="tabela-rel"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- PLANEJAMENTO -->
+      <section id="pagina-planejamento" class="pagina">
+        <div class="sub-abas">
+          <button data-aba="orcamentos" class="ativo">Orçamentos</button>
+          <button data-aba="metas">Metas</button>
+          <button data-aba="projetadas">Despesas projetadas</button>
+        </div>
+
+        <div id="aba-orcamentos" class="aba ativo">
+          <div class="barra-acoes">
+            <select id="orc-cat"></select>
+            <input type="number" id="orc-valor" placeholder="Valor limite (R$)" min="0" step="0.01">
+            <button class="btn btn-primario" id="btn-orc-salvar">Salvar orçamento</button>
+          </div>
+          <div class="card" id="lista-orcamentos"></div>
+        </div>
+
+        <div id="aba-metas" class="aba">
+          <form id="form-meta" class="barra-acoes form-linha">
+            <input type="text" id="meta-titulo" placeholder="Título da meta" required>
+            <input type="number" id="meta-alvo" placeholder="Valor alvo (R$)" min="1" step="0.01" required>
+            <input type="number" id="meta-atual" placeholder="Guardado (R$)" min="0" step="0.01">
+            <input type="date" id="meta-prazo">
+            <button class="btn btn-primario">Adicionar meta</button>
+          </form>
+          <div class="card" id="lista-metas"></div>
+        </div>
+
+        <div id="aba-projetadas" class="aba">
+          <form id="form-proj" class="barra-acoes form-linha">
+            <input type="text" id="proj-desc" placeholder="Descrição" required>
+            <input type="number" id="proj-valor" placeholder="Valor (R$)" min="1" step="0.01" required>
+            <input type="date" id="proj-data" required>
+            <select id="proj-cat"></select>
+            <button class="btn btn-primario">Adicionar</button>
+          </form>
+          <div class="card" id="lista-projetadas"></div>
+        </div>
+      </section>
+
+      <!-- CONTAS -->
+      <section id="pagina-contas" class="pagina">
+        <div class="sub-abas">
+          <button data-conta="pagar" class="ativo">Contas a pagar</button>
+          <button data-conta="receber">A receber</button>
+        </div>
+        <div class="cards" id="contas-resumo"></div>
+        <div class="card tabela-card"><table id="tabela-contas"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th>Situação</th><th>Valor</th><th>Ações</th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <!-- RESULTADOS -->
+      <section id="pagina-resultados" class="pagina">
+        <div class="cards" id="res-resultados"></div>
+        <div class="grade-graficos">
+          <div class="card grafico-card"><h3>Desempenho mensal (saldo)</h3><canvas id="graf-desemp"></canvas></div>
+          <div class="card grafico-card"><h3>Comparativo anual</h3><canvas id="graf-anual"></canvas></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal de transação -->
+  <dialog id="modal-trans">
+    <form id="form-trans" method="dialog">
+      <h3 id="modal-titulo">Nova transação</h3>
+      <div class="campo-duplo">
+        <label>Tipo
+          <select id="tr-tipo"><option value="receita">Receita</option><option value="despesa">Despesa</option></select>
+        </label>
+        <label>Categoria
+          <select id="tr-cat"></select>
+        </label>
+      </div>
+      <label>Descrição<input type="text" id="tr-desc" required maxlength="200"></label>
+      <div class="campo-duplo">
+        <label>Valor (R$)<input type="number" id="tr-valor" min="0.01" step="0.01" required></label>
+        <label>Data<input type="date" id="tr-data" required></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Vencimento<input type="date" id="tr-venc"></label>
+        <label>Status
+          <select id="tr-status"><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
+        </label>
+      </div>
+      <label>Forma de pagamento
+        <select id="tr-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option></select>
+      </label>
+      <label>Observações<textarea id="tr-obs" rows="2"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
+
+  <script src="/js/chart.umd.min.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

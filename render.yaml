@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: fazenda-alto-alegre
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /live
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES
+        value: 12h
+      - key: NODE_VERSION
+        value: 24
+      - key: NODE_ENV
+        value: production
+      - key: LOCAL_POSTGRES
+        value: '0'
+      - key: SEED_USERNAME
+        value: admin
+      - key: SEED_PASSWORD
+        sync: false

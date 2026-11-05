@@ -1,0 +1,35 @@
+{
+  "name": "fazenda-alto-alegre",
+  "version": "1.0.0",
+  "description": "Controle Financeiro — Fazenda Alto Alegre",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "prestart": "node scripts/local-db.cjs ensure",
+    "start": "node src/server.js",
+    "local:setup": "node scripts/local-db.cjs setup",
+    "local:db:start": "node scripts/local-db.cjs start",
+    "local:db:stop": "node scripts/local-db.cjs stop",
+    "dev": "node --watch src/server.js",
+    "db:init": "node src/db/init.js",
+    "db:seed": "node src/db/seed.js",
+    "test": "node --test tests/*.test.js",
+    "test:integration": "node --test tests/integration.test.js",
+    "db:backup": "node scripts/backup.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "compression": "^1.7.4",
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.2.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.5"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.64.1"
+  }
+}

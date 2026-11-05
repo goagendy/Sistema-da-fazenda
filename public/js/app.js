@@ -1,0 +1,564 @@
+/* ===== Fazenda Alto Alegre — frontend ===== */
+'use strict';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const BRL = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const fmtData = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+
+localStorage.removeItem('token'); // Migração: a sessão passa a usar somente cookie HttpOnly.
+let usuario = null;
+let categorias = [];
+let editandoId = null;
+let paginaTrans = 1;
+let filtrosTrans = {};
+let graficos = {};
+let dashboardRequest = 0;
+let transacoesRequest = 0;
+
+/* ---------- API ---------- */
+async function api(caminho, opts = {}) {
+  const res = await fetch('/api' + caminho, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (res.status === 401 && caminho !== '/auth/login') { sair(); throw new Error('Sessão expirada'); }
+  const dados = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(dados.erro || 'Erro na requisição');
+  return dados;
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg, erro = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast' + (erro ? ' erro' : '');
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, 3200);
+}
+
+/* ---------- Login ---------- */
+$('#form-login').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const dados = await api('/auth/login', { method: 'POST', body: { username: $('#login-usuario').value, password: $('#login-senha').value } });
+    usuario = dados.usuario;
+    await iniciarApp();
+  } catch (err) {
+    const p = $('#login-erro'); p.textContent = err.message; p.hidden = false;
+  }
+});
+
+function sair() {
+  localStorage.removeItem('token'); usuario = null;
+  $('#app').hidden = true; $('#tela-login').hidden = false;
+  Object.values(graficos).forEach(g => g && g.destroy()); graficos = {};
+}
+$('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
+
+/* ---------- Navegação ---------- */
+const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
+$$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault();
+  $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
+  a.classList.add('ativo');
+  $$('.pagina').forEach(p => p.classList.remove('ativo'));
+  const pag = a.dataset.pagina;
+  $('#pagina-' + pag).classList.add('ativo');
+  $('#titulo-pagina').textContent = TITULOS[pag];
+  $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
+  carregarPagina(pag);
+}));
+$('#btn-menu').addEventListener('click', () => { $('#sidebar').classList.add('aberto'); $('#veu-mobile').hidden = false; });
+$('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true; });
+
+function carregarPagina(pag) {
+  ({
+    dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
+    planejamento: carregarPlanejamento, contas: carregarContas, resultados: carregarResultados
+  }[pag] || (() => Promise.resolve()))().catch(e => toast(e.message, true));
+}
+
+/* ---------- Período ---------- */
+function periodoAtual() {
+  return { mes: $('#filtro-mes').value || null, ano: $('#filtro-ano').value };
+}
+function initPeriodo() {
+  const hoje = new Date();
+  const selMes = $('#filtro-mes'), selAno = $('#filtro-ano');
+  selMes.innerHTML = '<option value="">Ano inteiro</option>' + MESES.map((m, i) => `<option value="${i + 1}" ${i === hoje.getMonth() ? 'selected' : ''}>${m}</option>`).join('');
+  const anos = new Set(Array.from({ length: hoje.getFullYear() - 1900 + 6 }, (_, i) => hoje.getFullYear() + 5 - i));
+  selAno.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">${a}</option>`).join('');
+  selMes.onchange = selAno.onchange = () => { paginaTrans = 1; Object.keys(graficos).forEach(k => { graficos[k]?.destroy(); delete graficos[k]; }); carregarPagina(paginaAtiva()); };
+}
+function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'dashboard'; }
+
+/* ===================== DASHBOARD ===================== */
+async function carregarDashboard() {
+  const requestId = ++dashboardRequest;
+  const { mes, ano } = periodoAtual();
+  const qs = new URLSearchParams({ ano }); if (mes) qs.set('mes', mes);
+  const d = await api('/dashboard?' + qs);
+  if (requestId !== dashboardRequest) return;
+  const r = d.resumo;
+  const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
+
+  $('#cards-resumo').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
+    <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>`;
+
+  $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
+    <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
+      <small>${t.tipo === 'despesa' ? 'Pagar' : 'Receber'} · venc. ${fmtData(t.vencimento)}</small></div>
+      <span class="valor-${t.tipo === 'despesa' ? 'des' : 'rec'}">${BRL(t.valor)}</span></div>`).join('')
+    : '<p>Nenhuma conta pendente. 🎉</p>';
+
+  const serie = [...d.serie12];
+  const final = Number(mes) || 12;
+  for (let i = 11; i >= 0; i--) {
+    const dt = new Date(Date.UTC(Number(ano), final - 1 - i, 1));
+    const chave = dt.toISOString().slice(0, 7);
+    if (!serie.some(s => s.mes === chave)) serie.push({ mes: chave, tipo: 'receita', total: 0 });
+  }
+  grafLinha(serie);
+  grafCategorias(d.despesasPorCategoria);
+  grafSaldo(serie);
+}
+
+function dadosSerie(serie) {
+  const mapa = {};
+  for (const s of serie) {
+    mapa[s.mes] = mapa[s.mes] || { rec: 0, des: 0 };
+    if (s.tipo === 'receita') mapa[s.mes].rec += s.total; else mapa[s.mes].des += s.total;
+  }
+  const chaves = Object.keys(mapa).sort();
+  return { chaves, receitas: chaves.map(k => mapa[k].rec), despesas: chaves.map(k => mapa[k].des), saldos: chaves.map(k => mapa[k].rec - mapa[k].des) };
+}
+const rotuloMes = k => MESES[parseInt(k.slice(5)) - 1].slice(0, 3) + '/' + k.slice(2, 4);
+
+const opcoesGrafico = (escala = true) => ({
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { labels: { boxWidth: 14 } } },
+  scales: escala ? { y: { ticks: { callback: v => 'R$ ' + v.toLocaleString('pt-BR') } } } : {}
+});
+
+function grafLinha(serie) {
+  const { chaves, receitas, despesas } = dadosSerie(serie);
+  graficos.linha?.destroy();
+  graficos.linha = new Chart($('#graf-linha'), {
+    type: 'line',
+    data: {
+      labels: chaves.map(rotuloMes), datasets: [
+        { label: 'Receitas', data: receitas, borderColor: '#2e7d32', backgroundColor: 'rgba(46,125,50,.15)', fill: true, tension: .35 },
+        { label: 'Despesas', data: despesas, borderColor: '#c0392b', backgroundColor: 'rgba(192,57,43,.12)', fill: true, tension: .35 }]
+    },
+    options: opcoesGrafico()
+  });
+}
+function grafCategorias(cats) {
+  graficos.cat?.destroy();
+  graficos.cat = new Chart($('#graf-categorias'), {
+    type: 'doughnut',
+    data: { labels: cats.map(c => c.nome), datasets: [{ data: cats.map(c => c.total), backgroundColor: cats.map(c => c.cor || '#888'), borderWidth: 2, borderColor: '#fdfbf5' }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 14 } } } }
+  });
+}
+function grafSaldo(serie) {
+  const { chaves, saldos } = dadosSerie(serie);
+  graficos.saldo?.destroy();
+  graficos.saldo = new Chart($('#graf-saldo'), {
+    type: 'bar',
+    data: { labels: chaves.map(rotuloMes), datasets: [{ label: 'Saldo', data: saldos, backgroundColor: saldos.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6 }] },
+    options: opcoesGrafico()
+  });
+}
+
+/* ===================== TRANSAÇÕES ===================== */
+$('#btn-nova-trans').addEventListener('click', () => abrirModal(null));
+$('#btn-dashboard-trans').addEventListener('click', () => abrirModal(null));
+$('#btn-cancelar').addEventListener('click', () => $('#modal-trans').close());
+$('#form-trans').addEventListener('submit', salvarTransacao);
+['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans'].forEach(id =>
+  $('#' + id).addEventListener('input', () => { paginaTrans = 1; carregarTransacoes(); }));
+
+async function preencherCategorias() {
+  categorias = await api('/planejamento/categorias');
+  const porTipo = t => categorias.filter(c => c.tipo === t);
+  $('#tr-cat').innerHTML = '<option value="" data-tipo="">Sem categoria</option>' + porTipo('receita').concat(porTipo('despesa')).map(c => `<option value="${c.id}" data-tipo="${c.tipo}">${esc(c.nome)}</option>`).join('');
+  $('#filtro-cat-trans').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  $('#proj-cat').innerHTML = '<option value="">Sem categoria</option>' + porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+}
+
+async function carregarTransacoes() {
+  const requestId = ++transacoesRequest;
+  filtrosTrans = {
+    busca: $('#busca-trans').value, tipo: $('#filtro-tipo').value,
+    status: $('#filtro-status').value, categoria: $('#filtro-cat-trans').value
+  };
+  const qs = new URLSearchParams({ pagina: paginaTrans, ...Object.fromEntries(Object.entries(filtrosTrans).filter(([, v]) => v)) });
+  const { de, ate } = datasPeriodo(); qs.set('de', de); qs.set('ate', ate);
+  const d = await api('/transacoes?' + qs);
+  if (requestId !== transacoesRequest) return;
+  window._transCache = Object.fromEntries(d.transacoes.map(t => [t.id, t]));
+  $('#tabela-trans tbody').innerHTML = d.transacoes.map(linhaTrans).join('') ||
+    '<tr><td colspan="7" style="text-align:center;color:#6b7d6f">Nenhuma transação encontrada.</td></tr>';
+  renderPaginacao(d.total, d.pagina, d.porPagina);
+}
+
+function linhaTrans(t) {
+  const rec = t.tipo === 'receita';
+  return `<tr>
+    <td>${fmtData(t.data)}</td>
+    <td><strong>${esc(t.descricao)}</strong>${t.observacoes ? `<br><small style="color:#6b7d6f">${esc(t.observacoes)}</small>` : ''}</td>
+    <td><span class="pill-cat" style="background:${corSegura(t.categoria_cor)}">${esc(t.categoria_nome || '—')}</span></td>
+    <td>${esc(t.forma_pagamento)}</td>
+    <td><span class="tag ${t.status}">${t.status}</span></td>
+    <td class="valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</td>
+    <td><div class="acoes-linha">
+      <button title="Editar" data-acao="abrirModal" data-id="${t.id}">✏️</button>
+      <button title="Excluir" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
+    </div></td></tr>`;
+}
+
+function renderPaginacao(total, pag, por) {
+  const pags = Math.max(1, Math.ceil(total / por));
+  let html = `<span>${total} registro(s)</span>`;
+  const paginas = [...new Set([1, ...Array.from({ length: 5 }, (_, i) => pag - 2 + i).filter(i => i >= 1 && i <= pags), pags])].sort((a,b) => a-b);
+  for (const i of paginas)
+    html += `<button class="${i === pag ? 'ativo' : ''}" data-acao="irPagina" data-id="${i}">${i}</button>`;
+  $('#paginacao').innerHTML = html;
+}
+window.irPagina = p => { paginaTrans = p; carregarTransacoes(); };
+
+function abrirModal(id) {
+  editandoId = id || null;
+  $('#modal-titulo').textContent = id ? 'Editar transação' : 'Nova transação';
+  if (id) {
+    const t = window._transCache?.[id];
+    if (!t) return;
+    $('#tr-tipo').value = t.tipo; sincronizarCategorias();
+    $('#tr-cat').value = t.categoria_id || '';
+    $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor;
+    $('#tr-data').value = t.data.slice(0, 10); $('#tr-venc').value = t.vencimento ? t.vencimento.slice(0, 10) : '';
+    $('#tr-status').value = t.status; $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
+  } else {
+    $('#form-trans').reset();
+    $('#tr-data').value = new Date().toISOString().slice(0, 10);
+    sincronizarCategorias();
+  }
+  $('#modal-trans').showModal();
+}
+window.abrirModal = abrirModal;
+
+function sincronizarCategorias() {
+  const tipo = $('#tr-tipo').value;
+  $$('#tr-cat option').forEach(o => o.hidden = !!o.dataset.tipo && o.dataset.tipo !== tipo);
+  const visivel = [...$('#tr-cat').options].find(o => o.dataset.tipo === tipo && !o.hidden);
+  if (visivel) $('#tr-cat').value = visivel.value;
+}
+$('#tr-tipo').addEventListener('change', sincronizarCategorias);
+
+async function salvarTransacao(e) {
+  e.preventDefault();
+  const corpo = {
+    tipo: $('#tr-tipo').value, categoria_id: $('#tr-cat').value || null,
+    descricao: $('#tr-desc').value, valor: $('#tr-valor').value,
+    data: $('#tr-data').value, vencimento: $('#tr-venc').value || null,
+    status: $('#tr-status').value, forma_pagamento: $('#tr-forma').value,
+    observacoes: $('#tr-obs').value || null
+  };
+  try {
+    if (editandoId) await api('/transacoes/' + editandoId, { method: 'PUT', body: corpo });
+    else await api('/transacoes', { method: 'POST', body: corpo });
+    $('#modal-trans').close();
+    toast(editandoId ? 'Transação atualizada!' : 'Transação registrada!');
+    carregarPagina(paginaAtiva());
+  } catch (err) { toast(err.message, true); }
+}
+
+window.excluirTrans = async id => {
+  if (!confirm('Excluir esta transação?')) return;
+  try { await api('/transacoes/' + id, { method: 'DELETE' }); toast('Transação excluída.'); carregarTransacoes(); }
+  catch (err) { toast(err.message, true); }
+};
+
+/* ===================== RELATÓRIOS ===================== */
+$('#btn-rel-gerar').addEventListener('click', gerarRelatorio);
+$('#btn-rel-csv').addEventListener('click', exportarCSV);
+
+async function gerarRelatorio() {
+  const { mes, ano } = periodoAtual();
+  const tipo = $('#rel-tipo').value;
+  if (tipo === 'mes' && !mes) throw new Error('Selecione um mês ou escolha relatório anual.');
+  const qs = new URLSearchParams({ ano }); if (tipo === 'mes' && mes) qs.set('mes', mes);
+  const r = await api('/relatorios?' + qs);
+  $('#rel-resumo').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">Receitas</div><div class="valor valor-rec">${BRL(r.resumo.receitas)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">Despesas</div><div class="valor valor-des">${BRL(r.resumo.despesas)}</div></div>
+    <div class="card card-resumo ${r.resumo.receitas - r.resumo.despesas >= 0 ? 'dourado' : 'vermelho'}"><div class="rotulo">Resultado</div><div class="valor">${BRL(r.resumo.receitas - r.resumo.despesas)}</div></div>`;
+  $('#tabela-rel tbody').innerHTML = r.transacoes.map(t => `
+    <tr><td>${fmtData(t.data)}</td><td>${esc(t.descricao)}</td><td>${esc(t.categoria || '—')}</td>
+    <td>${t.tipo}</td><td class="valor-${t.tipo === 'receita' ? 'rec' : 'des'}">${BRL(t.valor)}</td></tr>`).join('');
+  window._relAtual = r;
+  graficos.relCat?.destroy();
+  const entradas = Object.entries(r.porCategoria);
+  graficos.relCat = new Chart($('#graf-rel-cat'), {
+    type: 'bar',
+    data: {
+      labels: entradas.map(([n]) => n), datasets: [
+        { label: 'Receitas', data: entradas.map(([, v]) => v.receitas), backgroundColor: '#2e7d32', borderRadius: 6 },
+        { label: 'Despesas', data: entradas.map(([, v]) => v.despesas), backgroundColor: '#c0392b', borderRadius: 6 }]
+    },
+    options: opcoesGrafico()
+  });
+}
+
+function exportarCSV() {
+  if (!window._relAtual) return toast('Gere o relatório primeiro.', true);
+  const { mes, ano } = periodoAtual();
+  const qs = new URLSearchParams({ ano, formato: 'csv' });
+  if ($('#rel-tipo').value === 'mes' && mes) qs.set('mes', mes);
+
+  // precisa do header Authorization: busca como blob
+  fetch('/api/relatorios?' + qs)
+    .then(async r => { if (!r.ok) throw new Error('Falha ao exportar relatório.'); return r.blob(); }).then(b => {
+      const url = URL.createObjectURL(b);
+      const link = document.createElement('a');
+      link.href = url; link.download = `relatorio-${ano}${mes ? '-' + String(mes).padStart(2, '0') : ''}.csv`;
+      link.click(); URL.revokeObjectURL(url);
+    }).catch(e => toast(e.message, true));
+}
+
+/* ===================== PLANEJAMENTO ===================== */
+$$('.sub-abas [data-aba]').forEach(b => b.addEventListener('click', () => {
+  $$('.sub-abas [data-aba]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
+  $$('#pagina-planejamento .aba').forEach(a => a.classList.remove('ativo'));
+  $('#aba-' + b.dataset.aba).classList.add('ativo');
+}));
+
+async function carregarPlanejamento() {
+  const { ano, mes } = periodoAtual();
+  const mesNum = parseInt(mes);
+  if (!mesNum) { $('#lista-orcamentos').innerHTML = '<p>Selecione um mês para consultar os orçamentos.</p>'; }
+  const [orcs, metas, proj] = await Promise.all([
+    mesNum ? api(`/planejamento/orcamentos?ano=${ano}&mes=${mesNum}`) : Promise.resolve([]),
+    api('/planejamento/metas'), api('/planejamento/projetadas')
+  ]);
+
+  $('#lista-orcamentos').innerHTML = orcs.length ? orcs.map(o => {
+    const p = o.valor_limite ? Math.min(100, (o.gasto / o.valor_limite) * 100) : 0;
+    const estourou = o.gasto > o.valor_limite;
+    return `<div class="linha-item">
+      <div class="info" style="flex:1">
+        <strong>${esc(o.categoria_nome)}</strong>
+        <small>${BRL(o.gasto)} de ${BRL(o.valor_limite)} ${estourou ? '— ⚠️ limite estourado' : ''}</small>
+        <div class="barra-progresso"><div class="${estourou ? 'estourado' : ''}" style="width:${p}%"></div></div>
+      </div>
+      <button class="btn btn-perigo" data-acao="excluirOrc" data-id="${o.id}">Excluir</button></div>`;
+  }).join('') : '<p>' + (mesNum ? 'Nenhum orçamento para este período.' : 'Selecione um mês para consultar os orçamentos.') + '</p>';
+
+  $('#lista-metas').innerHTML = metas.length ? metas.map(m => {
+    const p = Math.min(100, (m.valor_atual / m.valor_alvo) * 100);
+    return `<div class="linha-item">
+      <div class="info" style="flex:1">
+        <strong>${m.concluida ? '✅' : '🎯'} ${esc(m.titulo)}</strong>
+        <small>${BRL(m.valor_atual)} de ${BRL(m.valor_alvo)} · prazo: ${fmtData(m.prazo)}</small>
+        <div class="barra-progresso"><div style="width:${p}%"></div></div>
+      </div>
+      <div class="acoes-linha">
+        <button title="+ valor guardado" data-acao="aportarMeta" data-id="${m.id}">➕</button>
+        <button title="Excluir" data-acao="excluirMeta" data-id="${m.id}">🗑️</button></div></div>`;
+  }).join('') : '<p>Nenhuma meta cadastrada.</p>';
+
+  $('#lista-projetadas').innerHTML = proj.length ? proj.map(p => `
+    <div class="linha-item">
+      <div class="info"><strong>${esc(p.descricao)}</strong><small>Previsto: ${fmtData(p.data_prevista)}${p.categoria_nome ? ' · ' + esc(p.categoria_nome) : ''}</small></div>
+      <div class="acoes-linha"><span class="valor-des">${BRL(p.valor)}</span>
+      <button title="Transformar em despesa" data-acao="realizarProj" data-id="${p.id}">✅</button>
+      <button title="Excluir" data-acao="excluirProj" data-id="${p.id}">🗑️</button></div></div>`).join('')
+    : '<p>Nenhuma despesa projetada.</p>';
+}
+
+$('#btn-orc-salvar').addEventListener('click', async () => {
+  const { ano, mes } = periodoAtual();
+  if (!mes) return toast('Selecione um mês para salvar o orçamento.', true);
+  try {
+    await api('/planejamento/orcamentos', {
+      method: 'POST', body: {
+        categoria_id: $('#orc-cat').value, ano: parseInt(ano), mes: parseInt(mes) || new Date().getMonth() + 1,
+        valor_limite: $('#orc-valor').value
+      }
+    });
+    $('#orc-valor').value = ''; toast('Orçamento salvo!'); carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+});
+window.excluirOrc = async id => {
+  if (!confirm('Excluir orçamento?')) return;
+  await api('/planejamento/orcamentos/' + id, { method: 'DELETE' }); carregarPlanejamento();
+};
+
+$('#form-meta').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/planejamento/metas', {
+      method: 'POST', body: {
+        titulo: $('#meta-titulo').value, valor_alvo: $('#meta-alvo').value,
+        valor_atual: $('#meta-atual').value || 0, prazo: $('#meta-prazo').value || null
+      }
+    });
+    e.target.reset(); toast('Meta criada!'); carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+});
+window.aportarMeta = async id => {
+  const v = prompt('Quanto deseja guardar nesta meta? (R$)');
+  if (!v) return;
+  const metas = await api('/planejamento/metas');
+  const m = metas.find(x => x.id === id);
+  try {
+    await api('/planejamento/metas/' + id, {
+      method: 'PUT', body: {
+        valor_atual: Math.round((Number(m.valor_atual) + Number(v.replace(',', '.'))) * 100) / 100, concluida: Math.round((Number(m.valor_atual) + Number(v.replace(',', '.'))) * 100) / 100 >= Number(m.valor_alvo)
+      }
+    });
+    toast('Aporte registrado!'); carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+};
+window.excluirMeta = async id => {
+  if (!confirm('Excluir meta?')) return;
+  await api('/planejamento/metas/' + id, { method: 'DELETE' }); carregarPlanejamento();
+};
+
+$('#form-proj').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/planejamento/projetadas', {
+      method: 'POST', body: {
+        descricao: $('#proj-desc').value, valor: $('#proj-valor').value,
+        data_prevista: $('#proj-data').value, categoria_id: $('#proj-cat').value || null
+      }
+    });
+    e.target.reset(); toast('Despesa projetada adicionada!'); carregarPlanejamento();
+  } catch (err) { toast(err.message, true); }
+});
+window.excluirProj = async id => {
+  if (!confirm('Excluir despesa projetada?')) return;
+  await api('/planejamento/projetadas/' + id, { method: 'DELETE' }); carregarPlanejamento();
+};
+window.realizarProj = async id => {
+  const proj = await api('/planejamento/projetadas');
+  const p = proj.find(x => x.id === id);
+  if (!p || !confirm('Registrar como despesa real?')) return;
+  await api('/planejamento/projetadas/' + id + '/realizar', { method: 'POST' });
+  toast('Despesa registrada!'); carregarPlanejamento();
+};
+
+/* ===================== CONTAS ===================== */
+$$('[data-conta]').forEach(b => b.addEventListener('click', () => {
+  $$('[data-conta]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
+  carregarContas(b.dataset.conta);
+}));
+
+async function carregarContas(modo) {
+  modo = modo || ($('[data-conta].ativo')?.dataset.conta) || 'pagar';
+  const { ano, mes } = periodoAtual();
+  const d = await api('/contas?' + new URLSearchParams({ modo, ano, ...(mes ? { mes } : {}) }));
+  const pagar = modo === 'pagar';
+  $('#contas-resumo').innerHTML = `
+    <div class="card card-resumo ${pagar ? 'vermelho' : ''}"><div class="rotulo">${pagar ? '💸 Total a pagar' : '💰 Total a receber'}</div><div class="valor">${BRL(d.total)}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">⏰ Contas em atraso</div><div class="valor">${d.atrasadas}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">📋 Títulos pendentes</div><div class="valor">${d.contas.length}</div></div>`;
+  $('#tabela-contas tbody').innerHTML = d.contas.map(c => `
+    <tr><td>${fmtData(c.vencimento || c.data)}</td><td><strong>${esc(c.descricao)}</strong></td>
+    <td>${esc(c.categoria_nome || '—')}</td>
+    <td><span class="tag ${c.atrasada ? 'atrasada' : 'pendente'}">${c.atrasada ? 'atrasada' : 'pendente'}</span></td>
+    <td class="valor-${pagar ? 'des' : 'rec'}">${BRL(c.valor)}</td>
+    <td><button class="btn btn-primario" style="padding:6px 12px" data-acao="baixarConta" data-id="${c.id}">Marcar pago</button></td></tr>`).join('')
+    || '<tr><td colspan="6" style="text-align:center;color:#6b7d6f">Nenhuma conta pendente. 🎉</td></tr>';
+}
+window.baixarConta = async id => {
+  try {
+    await api('/transacoes/' + id + '/pagar', { method: 'PATCH' });
+    toast('Conta baixada!'); await carregarContas();
+  } catch (e) { toast(e.message, true); }
+};
+
+/* ===================== RESULTADOS ===================== */
+async function carregarResultados() {
+  const ano = Number(periodoAtual().ano);
+  const r = await api('/resultados?ano=' + ano);
+  const ultimo = r.serie[r.serie.length - 1];
+  const { [ano - 1]: anoAnt, [ano]: anoAt } = r.anual;
+  $('#res-resultados').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">📈 Margem do último mês</div><div class="valor">${ultimo ? ultimo.margem.toFixed(1) + '%' : '—'}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">🗓️ Receitas ${ano}</div><div class="valor valor-rec">${BRL(anoAt?.receitas || 0)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">🗓️ Despesas ${ano}</div><div class="valor valor-des">${BRL(anoAt?.despesas || 0)}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">↔️ Variação de receitas (ano)</div><div class="valor">${anoAnt?.receitas ? ((anoAt.receitas - anoAnt.receitas) / anoAnt.receitas * 100).toFixed(1) + '%' : '—'}</div></div>`;
+
+  const chaves = r.serie.map(s => rotuloMes(s.mes));
+  graficos.desemp?.destroy();
+  graficos.desemp = new Chart($('#graf-desemp'), {
+    type: 'bar',
+    data: {
+      labels: chaves, datasets: [{
+        label: 'Saldo mensal', data: r.serie.map(s => s.saldo),
+        backgroundColor: r.serie.map(s => s.saldo >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6
+      }]
+    },
+    options: opcoesGrafico()
+  });
+  graficos.anual?.destroy();
+  graficos.anual = new Chart($('#graf-anual'), {
+    type: 'bar',
+    data: {
+      labels: [String(ano - 1), String(ano)], datasets: [
+        { label: 'Receitas', data: [anoAnt?.receitas || 0, anoAt?.receitas || 0], backgroundColor: '#2e7d32', borderRadius: 6 },
+        { label: 'Despesas', data: [anoAnt?.despesas || 0, anoAt?.despesas || 0], backgroundColor: '#c0392b', borderRadius: 6 }]
+    },
+    options: opcoesGrafico()
+  });
+}
+
+/* ---------- Utilidades ---------- */
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function corSegura(cor) { return /^#[0-9a-f]{6}$/i.test(cor || '') ? cor : '#888888'; }
+
+/* ---------- Inicialização ---------- */
+async function iniciarApp() {
+  $('#tela-login').hidden = true; $('#app').hidden = false;
+  $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '');
+  initPeriodo();
+  await preencherCategorias();
+  await carregarPagina(paginaAtiva());
+}
+
+// retoma sessão
+(async () => {
+  try {
+    const d = await api('/auth/me');
+    usuario = d.usuario;
+    await iniciarApp();
+  } catch { sair(); }
+})();
+
+window.addEventListener('unhandledrejection', event => { event.preventDefault(); toast(event.reason?.message || 'Não foi possível concluir a operação.', true); });
+function datasPeriodo() {
+  const { ano, mes } = periodoAtual();
+  return { de: `${ano}-${mes ? String(mes).padStart(2, '0') : '01'}-01`, ate: mes ? `${ano}-${String(mes).padStart(2,'0')}-${new Date(Number(ano),Number(mes),0).getDate()}` : `${ano}-12-31` };
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button[data-acao]');
+  if (!button) return;
+  const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
+    excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
+    realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
+  const action = actions[button.dataset.acao];
+  if (action) Promise.resolve(action(Number(button.dataset.id))).catch(e => toast(e.message, true));
+});

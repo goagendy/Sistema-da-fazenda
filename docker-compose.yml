@@ -1,0 +1,15 @@
+# Banco PostgreSQL local para desenvolvimento (opcional)
+# Uso: docker compose up -d
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fazenda
+      POSTGRES_PASSWORD: fazenda
+      POSTGRES_DB: fazenda_alto_alegre
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
