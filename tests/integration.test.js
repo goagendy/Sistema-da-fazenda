@@ -163,6 +163,35 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
       assert.equal(errors.length,0,errors.join('\n'));
     } finally { await browser.close(); }
   });
+  await t.test('recuperação explícita da senha preserva dados e revoga somente sessões do usuário', async()=>{
+    const {seed}=require('../src/db/seed');
+    const bcrypt=require('bcryptjs');
+    const originalPassword=process.env.SEED_PASSWORD;
+    const snapshot=async()=>{
+      const result={};
+      for(const table of ['transacoes','metas','orcamentos','despesas_projetadas']) result[table]=(await pool.query(`SELECT * FROM ${table} ORDER BY id`)).rows;
+      return result;
+    };
+    const before=await snapshot();
+    const user=(await pool.query('SELECT id,password_hash FROM usuarios WHERE username=$1',[process.env.SEED_USERNAME])).rows[0];
+    const otherSessions=(await pool.query('SELECT * FROM sessoes WHERE usuario_id<>$1 ORDER BY id',[user.id])).rows;
+    process.env.SEED_PASSWORD=randomBytes(24).toString('hex');
+    await seed();
+    assert.equal(await bcrypt.compare(originalPassword,(await pool.query('SELECT password_hash FROM usuarios WHERE id=$1',[user.id])).rows[0].password_hash),true);
+    assert.equal((await call('/api/auth/me')).status,200);
+    process.env.RESET_ADMIN_PASSWORD='1';
+    try { await seed(); } finally { delete process.env.RESET_ADMIN_PASSWORD; }
+    assert.deepEqual(await snapshot(),before);
+    assert.deepEqual((await pool.query('SELECT * FROM sessoes WHERE usuario_id<>$1 ORDER BY id',[user.id])).rows,otherSessions);
+    assert.equal((await call('/api/auth/me')).status,401);
+    assert.equal((await call('/api/auth/login','POST',{username:process.env.SEED_USERNAME,password:originalPassword},null)).status,401);
+    const login=await call('/api/auth/login','POST',{username:process.env.SEED_USERNAME,password:process.env.SEED_PASSWORD},null);
+    assert.equal(login.status,200);token=login.data.token;cookie=login.headers.get('set-cookie').split(';')[0];
+    // Repetir a recuperação com a mesma senha não deve desconectar o usuário novamente.
+    process.env.RESET_ADMIN_PASSWORD='1';
+    try { await seed(); } finally { delete process.env.RESET_ADMIN_PASSWORD; }
+    assert.equal((await call('/api/auth/me')).status,200);
+  });
   await t.test('token expirado rejeitado', async()=>{
     const jwt=require('jsonwebtoken'); const expired=jwt.sign({id:1},process.env.JWT_SECRET,{expiresIn:-1});
     assert.equal((await call('/api/auth/me','GET',undefined,expired)).status,401);

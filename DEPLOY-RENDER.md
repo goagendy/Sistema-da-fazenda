@@ -46,6 +46,16 @@ O seed cria apenas usuário/categorias e preserva movimentações existentes. De
 
 ## Dados locais e backups
 
+### Recuperar login sem apagar os lançamentos
+
+Se aparecer “Usuário ou senha inválidos”, configure em Render → Environment:
+
+- `SEED_USERNAME=admin` (ou o nome exato do usuário já cadastrado).
+- `SEED_PASSWORD`: a senha desejada, exclusiva, com 12 a 200 caracteres.
+- `RESET_ADMIN_PASSWORD=1`.
+
+Salve e publique o commit que oferece essa recuperação ou uma versão posterior. Na inicialização, a aplicação redefine somente a senha do usuário configurado, revoga suas sessões antigas e preserva dados financeiros. Sem a flag, o seed continua preservando senhas existentes. Repetir com a mesma senha não revoga novamente as sessões. Após entrar, remova `RESET_ADMIN_PASSWORD` do Render. Não compartilhe a senha por chat. Se o Render exigir aguardar pelo limite de tentativas, espere os 15 minutos informados.
+
 Antes de publicar, decidir entre iniciar o banco remoto vazio ou migrar os dados locais. Para migrar, fazer dump, restaurar no Neon com ferramentas compatíveis e conferir contagens/totais. Não sobrescrever um banco remoto que já tenha dados.
 
 O comando `npm run db:backup` faz backup da conexão do `.env` local. Para backup do banco remoto, manter a conexão em `.env.production` (ignorado pelo Git), com `DATABASE_URL`, `PG_DUMP_PATH` se necessário e parâmetros de TLS exigidos pelo provedor, e executar:

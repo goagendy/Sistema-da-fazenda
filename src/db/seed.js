@@ -14,14 +14,22 @@ const CATEGORIAS_DESPESA = [
 ];
 
 async function seed() {
-  const username = process.env.SEED_USERNAME;
+  const username = process.env.SEED_USERNAME?.trim();
   const password = process.env.SEED_PASSWORD;
-  if (!username || !password || password.length < 12 || password === 'altoalegre123') throw new Error('Configure SEED_USERNAME e uma SEED_PASSWORD exclusiva com pelo menos 12 caracteres.');
+  if (!username || username.length > 60 || !password || password.length < 12 || password.length > 200 || password === 'altoalegre123') throw new Error('Configure SEED_USERNAME e uma SEED_PASSWORD exclusiva com 12 a 200 caracteres.');
   await init();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('INSERT INTO usuarios (username,password_hash,nome) VALUES ($1,$2,$3) ON CONFLICT (username) DO NOTHING', [username, await bcrypt.hash(password, 12), 'Administrador']);
+    if (process.env.RESET_ADMIN_PASSWORD === '1') {
+      const { rows: [user] } = await client.query('SELECT id,password_hash FROM usuarios WHERE username=$1 FOR UPDATE', [username]);
+      if (!(await bcrypt.compare(password, user.password_hash))) {
+        await client.query('UPDATE usuarios SET password_hash=$1 WHERE id=$2', [await bcrypt.hash(password, 12), user.id]);
+        await client.query('DELETE FROM sessoes WHERE usuario_id=$1', [user.id]);
+        console.log('Senha do usuário configurado redefinida; sessões antigas revogadas. Remova RESET_ADMIN_PASSWORD após recuperar o acesso.');
+      }
+    }
     for (const [tipo, cats] of [['receita', CATEGORIAS_RECEITA], ['despesa', CATEGORIAS_DESPESA]]) {
       for (const [nome, cor] of cats) await client.query('INSERT INTO categorias (nome,tipo,cor) VALUES ($1,$2,$3) ON CONFLICT (nome) DO NOTHING', [nome,tipo,cor]);
     }
