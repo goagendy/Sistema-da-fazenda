@@ -194,7 +194,20 @@ async function preencherCategorias() {
   $('#filtro-cat-trans').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#proj-cat').innerHTML = '<option value="">Sem categoria</option>' + porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item"><span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span><span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span></div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
 }
+
+$('#form-categoria').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/planejamento/categorias', { method: 'POST', body: {
+      nome: $('#categoria-nome').value.trim(), tipo: $('#categoria-tipo').value, cor: $('#categoria-cor').value
+    } });
+    e.target.reset(); $('#categoria-cor').value = '#2e7d32';
+    await preencherCategorias();
+    toast('Categoria adicionada.');
+  } catch (err) { toast(err.message, true); }
+});
 
 async function carregarTransacoes() {
   const requestId = ++transacoesRequest;
@@ -335,6 +348,35 @@ function exportarCSV() {
       link.click(); URL.revokeObjectURL(url);
     }).catch(e => toast(e.message, true));
 }
+
+$('#btn-rel-excel').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/relatorios/geral.xlsx');
+    if (!res.ok) {
+      if (res.status === 401) sair();
+      const dados = await res.json().catch(() => ({}));
+      throw new Error(dados.erro || 'Falha ao baixar o Excel geral.');
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a'); link.href = url;
+    link.download = `fazenda-alto-alegre-relatorio-geral-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Excel geral baixado. Guarde o arquivo antes de limpar os dados.');
+  } catch (e) { toast(e.message, true); }
+});
+
+const modalApagar = $('#modal-apagar-dados');
+$('#btn-apagar-dados').addEventListener('click', () => { $('#form-apagar-dados').reset(); modalApagar.showModal(); });
+$('#btn-cancelar-apagar').addEventListener('click', () => modalApagar.close());
+$('#form-apagar-dados').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const resultado = await api('/dados-financeiros', { method: 'DELETE', body: { confirmacao: $('#confirmacao-apagar').value } });
+    modalApagar.close();
+    toast(`Dados apagados: ${resultado.removidos.transacoes} movimentações, ${resultado.removidos.orcamentos} orçamentos, ${resultado.removidos.metas} metas e ${resultado.removidos.despesasProjetadas} despesas previstas.`);
+    await Promise.all([carregarDashboard(), carregarTransacoes(), carregarPlanejamento(), carregarContas(), carregarResultados(), gerarRelatorio()]);
+  } catch (err) { toast(err.message, true); }
+});
 
 /* ===================== PLANEJAMENTO ===================== */
 $$('.sub-abas [data-aba]').forEach(b => b.addEventListener('click', () => {

@@ -123,11 +123,16 @@
           <select id="rel-tipo"><option value="mes">Relatório mensal</option><option value="ano">Relatório anual</option></select>
           <button class="btn btn-primario" id="btn-rel-gerar">Gerar</button>
           <button class="btn btn-dourado" id="btn-rel-csv">⬇ Exportar CSV</button>
+          <button class="btn btn-dourado" id="btn-rel-excel">⬇ Baixar Excel geral</button>
         </div>
         <div class="cards" id="rel-resumo"></div>
         <div class="grade-graficos">
           <div class="card grafico-card"><h3>Por categoria</h3><canvas id="graf-rel-cat"></canvas></div>
           <div class="card tabela-card"><h3>Detalhamento</h3><table id="tabela-rel"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card gerenciamento-dados">
+          <div><strong>Arquivar e limpar seus dados</strong><p>Baixe o Excel geral antes de apagar. A limpeza remove suas movimentações, orçamentos, metas e despesas previstas; seu login e as categorias ficam.</p></div>
+          <button class="btn btn-perigo" id="btn-apagar-dados">Apagar meus dados</button>
         </div>
       </section>
 
@@ -137,6 +142,7 @@
           <button data-aba="orcamentos" class="ativo">Orçamentos</button>
           <button data-aba="metas">Metas</button>
           <button data-aba="projetadas">Despesas projetadas</button>
+          <button data-aba="categorias">Categorias</button>
         </div>
 
         <div id="aba-orcamentos" class="aba ativo">
@@ -168,6 +174,16 @@
             <button class="btn btn-primario">Adicionar</button>
           </form>
           <div class="card" id="lista-projetadas"></div>
+        </div>
+
+        <div id="aba-categorias" class="aba">
+          <form id="form-categoria" class="barra-acoes form-linha">
+            <input type="text" id="categoria-nome" placeholder="Nome da categoria" maxlength="80" required>
+            <select id="categoria-tipo" required><option value="despesa">Despesa</option><option value="receita">Receita</option></select>
+            <label class="campo-cor">Cor <input type="color" id="categoria-cor" value="#2e7d32"></label>
+            <button class="btn btn-primario">Adicionar categoria</button>
+          </form>
+          <div class="card" id="lista-categorias"></div>
         </div>
       </section>
 
@@ -223,6 +239,15 @@
         <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-apagar-dados">
+    <form id="form-apagar-dados" method="dialog">
+      <h3>Apagar todos os seus dados financeiros?</h3>
+      <p>Esta ação é permanente. Baixe o Excel geral antes de continuar. Para confirmar, digite <strong>APAGAR MEUS DADOS</strong>.</p>
+      <label>Confirmação<input id="confirmacao-apagar" type="text" autocomplete="off" required></label>
+      <div class="modal-acoes"><button type="button" class="btn" id="btn-cancelar-apagar">Cancelar</button><button class="btn btn-perigo">Apagar permanentemente</button></div>
     </form>
   </dialog>
 

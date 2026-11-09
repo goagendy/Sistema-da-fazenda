@@ -185,6 +185,13 @@ tbody tr:hover { background: #f3f7f0; }
 .linha-item:last-child { border-bottom: none; }
 .linha-item .info strong { display: block; }
 .linha-item .info small { color: #6b7d6f; }
+.gerenciamento-dados { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.gerenciamento-dados p { margin: 6px 0 0; color: #6b7d6f; }
+.campo-cor { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.campo-cor input { width: 48px; height: 40px; padding: 3px; }
+.btn-perigo { background: #b3261e; color: #fff; border: 0; }
+.btn-perigo:hover { background: #8f1d17; }
+#modal-apagar-dados p { line-height: 1.5; }
 
 /* ===================== MODAL / TOAST ===================== */
 dialog {

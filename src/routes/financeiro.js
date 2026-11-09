@@ -2,11 +2,101 @@ const express = require('express');
 const { pool } = require('../db');
 const { autenticar } = require('../middleware/auth');
 const { period } = require('../validation');
+const ExcelJS = require('exceljs');
 const periodo = req => period(req.query);
 const arredondar = v => Math.round((v + Number.EPSILON) * 100) / 100;
 
 const router = express.Router();
 router.use(autenticar);
+
+// Exportação histórica completa, independente dos filtros de período da tela.
+router.get('/relatorios/geral.xlsx', async (req, res, next) => {
+  try {
+    const uid = req.usuario.id;
+    const [trans, orc, metas, proj] = await Promise.all([
+      pool.query(`SELECT t.data, t.tipo, coalesce(c.nome,'Sem categoria') AS categoria, t.descricao,
+                         t.valor::float AS valor, t.status, t.vencimento, t.forma_pagamento, t.observacoes
+                  FROM transacoes t LEFT JOIN categorias c ON c.id=t.categoria_id
+                  WHERE t.usuario_id=$1 ORDER BY t.data, t.id`, [uid]),
+      pool.query(`SELECT o.ano, o.mes, c.nome AS categoria, o.valor_limite::float AS valor_limite
+                  FROM orcamentos o JOIN categorias c ON c.id=o.categoria_id WHERE o.usuario_id=$1 ORDER BY o.ano,o.mes,c.nome`, [uid]),
+      pool.query(`SELECT titulo, valor_alvo::float AS valor_alvo, valor_atual::float AS valor_atual, prazo, concluida
+                  FROM metas WHERE usuario_id=$1 ORDER BY prazo NULLS LAST,titulo`, [uid]),
+      pool.query(`SELECT d.descricao, d.valor::float AS valor, d.data_prevista, coalesce(c.nome,'Sem categoria') AS categoria, d.observacoes
+                  FROM despesas_projetadas d LEFT JOIN categorias c ON c.id=d.categoria_id
+                  WHERE d.usuario_id=$1 ORDER BY d.data_prevista`, [uid])
+    ]);
+    const porMes = new Map();
+    for (const t of trans.rows) {
+      const mes = String(t.data).slice(0, 7);
+      const linha = porMes.get(mes) || { Mes: mes, Receitas_pagas: 0, Despesas_pagas: 0, Receitas_pendentes: 0, Despesas_pendentes: 0 };
+      if (t.status !== 'cancelado') {
+        const campo = `${t.tipo === 'receita' ? 'Receitas' : 'Despesas'}_${t.status === 'pago' ? 'pagas' : 'pendentes'}`;
+        linha[campo] += Number(t.valor);
+      }
+      porMes.set(mes, linha);
+    }
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Fazenda Alto Alegre';
+    const add = (nome, columns, rows) => {
+      const sheet = wb.addWorksheet(nome);
+      sheet.columns = columns;
+      sheet.addRows(rows);
+      sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF245C3A' } };
+      sheet.views = [{ state: 'frozen', ySplit: 1 }];
+      if (rows.length) sheet.autoFilter = { from: 'A1', to: `${String.fromCharCode(64 + columns.length)}1` };
+    };
+    add('Movimentações', [
+      { header: 'Data', key: 'data', width: 14 }, { header: 'Tipo', key: 'tipo', width: 14 },
+      { header: 'Categoria', key: 'categoria', width: 24 }, { header: 'Descrição', key: 'descricao', width: 36 },
+      { header: 'Valor (R$)', key: 'valor', width: 16 }, { header: 'Status', key: 'status', width: 16 },
+      { header: 'Vencimento', key: 'vencimento', width: 14 }, { header: 'Forma de pagamento', key: 'forma_pagamento', width: 22 },
+      { header: 'Observações', key: 'observacoes', width: 40 }
+    ], trans.rows);
+    const resumoRows = [...porMes.values()].map(r => ({ ...r, Saldo_pago: r.Receitas_pagas - r.Despesas_pagas }));
+    add('Resumo mensal', [
+      { header: 'Mês', key: 'Mes', width: 14 }, { header: 'Receitas pagas (R$)', key: 'Receitas_pagas', width: 22 },
+      { header: 'Despesas pagas (R$)', key: 'Despesas_pagas', width: 22 }, { header: 'Receitas pendentes (R$)', key: 'Receitas_pendentes', width: 25 },
+      { header: 'Despesas pendentes (R$)', key: 'Despesas_pendentes', width: 25 }, { header: 'Saldo pago (R$)', key: 'Saldo_pago', width: 20 }
+    ], resumoRows);
+    add('Orçamentos', [
+      { header: 'Ano', key: 'ano', width: 12 }, { header: 'Mês', key: 'mes', width: 12 },
+      { header: 'Categoria', key: 'categoria', width: 24 }, { header: 'Limite (R$)', key: 'valor_limite', width: 18 }
+    ], orc.rows);
+    add('Metas', [
+      { header: 'Título', key: 'titulo', width: 32 }, { header: 'Valor alvo (R$)', key: 'valor_alvo', width: 20 },
+      { header: 'Valor atual (R$)', key: 'valor_atual', width: 20 }, { header: 'Prazo', key: 'prazo', width: 14 },
+      { header: 'Concluída', key: 'concluida', width: 14 }
+    ], metas.rows);
+    add('Despesas previstas', [
+      { header: 'Descrição', key: 'descricao', width: 36 }, { header: 'Valor (R$)', key: 'valor', width: 16 },
+      { header: 'Data prevista', key: 'data_prevista', width: 16 }, { header: 'Categoria', key: 'categoria', width: 24 },
+      { header: 'Observações', key: 'observacoes', width: 40 }
+    ], proj.rows);
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="fazenda-alto-alegre-relatorio-geral.xlsx"');
+    res.send(buffer);
+  } catch (e) { next(e); }
+});
+
+// Apaga somente os dados financeiros do usuário autenticado, mantendo usuário e categorias.
+router.delete('/dados-financeiros', async (req, res, next) => {
+  if (req.body?.confirmacao !== 'APAGAR MEUS DADOS') return res.status(400).json({ erro: 'Confirmação inválida.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const uid = req.usuario.id;
+    const transacoes = await client.query('DELETE FROM transacoes WHERE usuario_id=$1', [uid]);
+    const orcamentos = await client.query('DELETE FROM orcamentos WHERE usuario_id=$1', [uid]);
+    const metas = await client.query('DELETE FROM metas WHERE usuario_id=$1', [uid]);
+    const projetadas = await client.query('DELETE FROM despesas_projetadas WHERE usuario_id=$1', [uid]);
+    await client.query('COMMIT');
+    res.json({ ok: true, removidos: { transacoes: transacoes.rowCount, orcamentos: orcamentos.rowCount, metas: metas.rowCount, despesasProjetadas: projetadas.rowCount } });
+  } catch (e) { await client.query('ROLLBACK'); next(e); }
+  finally { client.release(); }
+});
 
 // GET /api/dashboard?ano=&mes=
 router.get('/dashboard', async (req, res) => {
