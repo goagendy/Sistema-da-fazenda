@@ -343,3 +343,22 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   background: linear-gradient(90deg, var(--verde), var(--verde-claro));
   transition: width 0.5s ease;
 }
+
+/* ===================== ACABAMENTO PROFISSIONAL ===================== */
+.rodape {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 18px 8px 6px; margin-top: 24px;
+  border-top: 1px solid #e4e8df; font-size: 0.82rem; color: #6b7d6f;
+}
+.rodape strong { color: var(--verde-escuro); }
+.rodape-dica { opacity: 0.8; }
+@media (max-width: 720px) { .rodape { flex-direction: column; gap: 4px; } }
+
+/* Contadores e números tabulares em todos os resumos (aparência de sistema contábil) */
+.card-resumo .valor, .tabela-card td { font-variant-numeric: tabular-nums; }
+
+/* Estados vazios mais convidativos */
+.tabela-card tbody tr td[colspan] { text-align: center; padding: 28px 10px; color: #8a9a8d; font-size: 0.95rem; }
+
+/* Timestamp de atualização no dashboard */
+.atualizado-em { font-size: 0.78rem; color: #8a9a8d; margin-top: 8px; text-align: right; }

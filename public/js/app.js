@@ -106,18 +106,23 @@ async function carregarDashboard() {
   const { mes, ano } = periodoAtual();
   const qs = new URLSearchParams({ ano }); if (mes) qs.set('mes', mes);
   const d = await api('/dashboard?' + qs);
-  // rebanho em paralelo (cache leve; atualiza os cards sem nova consulta pesada)
-  api('/gado').then(g => { window._rebanhoCache = g.rebanho.cabecas; window._rebanhoReceita = g.rebanho.vendas_valor; })
-    .catch(() => {});
+  // rebanho em paralelo; quando chegar, atualiza o card sem redesenhar tudo
+  api('/gado').then(g => {
+    window._rebanhoCache = g.rebanho.cabecas; window._rebanhoReceita = g.rebanho.vendas_valor;
+    const cardRebanho = $('#cards-resumo .card-resumo.azul .valor');
+    if (cardRebanho && requestId === dashboardRequest) cardRebanho.textContent = `${g.rebanho.cabecas} cabeças`;
+  }).catch(() => {});
   const r = d.resumo;
   const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
+  window._dashAtualizado = new Date();
 
   $('#cards-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
     <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>`;
+    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>
+    <p class="atualizado-em" id="dash-atualizado">Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
@@ -833,7 +838,9 @@ function corSegura(cor) { return /^#[0-9a-f]{6}$/i.test(cor || '') ? cor : '#888
 /* ---------- Inicialização ---------- */
 async function iniciarApp() {
   $('#tela-login').hidden = true; $('#app').hidden = false;
-  $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '');
+  const hoje = new Date();
+  const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);
   initPeriodo();
   await preencherCategorias();
   await carregarPagina(paginaAtiva());
