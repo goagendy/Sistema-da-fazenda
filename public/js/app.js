@@ -81,6 +81,7 @@ function carregarPagina(pag) {
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
     planejamento: carregarPlanejamento, gado: carregarGado, contas: carregarContas, resultados: carregarResultados
   }[pag] || (() => Promise.resolve()))().catch(e => toast(e.message, true));
+  if (pag === 'relatorios') carregarArmazenamento();
 }
 
 /* ---------- Período ---------- */
@@ -381,7 +382,7 @@ $('#form-apagar-dados').addEventListener('submit', async e => {
     const resultado = await api('/dados-financeiros', { method: 'DELETE', body: { confirmacao: $('#confirmacao-apagar').value } });
     modalApagar.close();
     toast(`Dados apagados: ${resultado.removidos.transacoes} movimentações, ${resultado.removidos.orcamentos} orçamentos, ${resultado.removidos.metas} metas e ${resultado.removidos.despesasProjetadas} despesas previstas.`);
-    await Promise.all([carregarDashboard(), carregarTransacoes(), carregarPlanejamento(), carregarContas(), carregarResultados(), gerarRelatorio()]);
+    await Promise.all([carregarDashboard(), carregarTransacoes(), carregarPlanejamento(), carregarContas(), carregarResultados(), gerarRelatorio(), carregarArmazenamento()]);
   } catch (err) { toast(err.message, true); }
 });
 
@@ -507,6 +508,23 @@ window.realizarProj = async id => {
   await api('/planejamento/projetadas/' + id + '/realizar', { method: 'POST' });
   toast('Despesa registrada!'); carregarPlanejamento();
 };
+
+/* ===================== ARMAZENAMENTO ===================== */
+async function carregarArmazenamento() {
+  try {
+    const d = await api('/armazenamento');
+    const pct = Math.min(100, d.percentual);
+    const fill = $('#barra-armaz-fill');
+    fill.style.width = Math.max(pct, 2) + '%'; // mínimo visível de 2%
+    fill.className = 'barra-armaz-fill ' + (pct >= 90 ? 'critico' : pct >= 70 ? 'atencao' : '');
+    $('#armaz-texto').textContent = `${String(d.usado_mb).replace('.', ',')} MB usados de ${d.limite_mb} MB (${String(d.percentual).replace('.', ',')}%)`;
+    $('#armaz-tabelas').innerHTML = d.tabelas && d.tabelas.length
+      ? d.tabelas.filter(t => t.registros > 0).map(t =>
+          `<span class="pill-cat" style="background:#ecefe8;color:#1b4332">${esc(t.nome)}: ${t.registros} reg. · ${String(t.mb).replace('.', ',')} MB</span>`).join(' ')
+      : '';
+  } catch (e) { $('#armaz-texto').textContent = 'Não foi possível consultar o armazenamento.'; }
+}
+setInterval(() => { if (paginaAtiva() === 'relatorios') carregarArmazenamento(); }, 60000);
 
 /* ===================== VENDA DE GADO ===================== */
 $('#btn-nova-venda-gado').addEventListener('click', () => {

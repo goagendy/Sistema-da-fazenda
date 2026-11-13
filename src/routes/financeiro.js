@@ -259,4 +259,27 @@ router.get('/resultados', async (req, res) => {
   }
 });
 
+// GET /api/armazenamento — consumo real do banco (Neon) contra a franquia do plano
+const LIMITE_ARMAZENAMENTO = Number(process.env.LIMITE_ARMAZENAMENTO_MB) || 512; // plano free Neon: 0,5 GB
+router.get('/armazenamento', async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT pg_database_size(current_database())::bigint AS bytes");
+    const bytes = Number(rows[0].bytes);
+    const limite = LIMITE_ARMAZENAMENTO * 1024 * 1024;
+    const { rows: maiores } = await pool.query(`
+      SELECT relname AS tabela, n_live_tup AS registros,
+             pg_total_relation_size(relid)::bigint AS bytes
+      FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 8`);
+    res.json({
+      usado_mb: +(bytes / 1024 / 1024).toFixed(2),
+      limite_mb: LIMITE_ARMAZENAMENTO,
+      percentual: Math.min(100, +((bytes / limite) * 100).toFixed(1)),
+      tabelas: maiores.map(t => ({ nome: t.tabela, registros: Number(t.registros), mb: +(Number(t.bytes) / 1024 / 1024).toFixed(2) }))
+    });
+  } catch (e) {
+    if (!e.status) console.error('Falha armazenamento:', e.code || e.message);
+    res.status(500).json({ erro: 'Erro ao consultar armazenamento.' });
+  }
+});
+
 module.exports = router;

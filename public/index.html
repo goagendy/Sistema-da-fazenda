@@ -132,6 +132,15 @@
           <div class="card grafico-card"><h3>Por categoria</h3><canvas id="graf-rel-cat"></canvas></div>
           <div class="card tabela-card"><h3>Detalhamento</h3><table id="tabela-rel"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody></tbody></table></div>
         </div>
+        <div class="card" id="card-armazenamento">
+          <h3>💾 Armazenamento do banco de dados</h3>
+          <div class="barra-armazenamento"><div id="barra-armaz-fill" class="barra-armaz-fill"></div></div>
+          <div class="armaz-info">
+            <span id="armaz-texto">Consultando...</span>
+            <span id="armaz-dica">Quando encher, baixe o Excel geral e depois clique em “Apagar meus dados” para zerar o consumo.</span>
+          </div>
+          <div id="armaz-tabelas" class="armaz-tabelas"></div>
+        </div>
         <div class="card gerenciamento-dados">
           <div><strong>Arquivar e limpar seus dados</strong><p>Baixe o Excel geral antes de apagar. A limpeza remove suas movimentações, orçamentos, metas e despesas previstas; seu login e as categorias ficam.</p></div>
           <button class="btn btn-perigo" id="btn-apagar-dados">Apagar meus dados</button>
