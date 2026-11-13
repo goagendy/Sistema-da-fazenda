@@ -113,12 +113,39 @@ CREATE TABLE IF NOT EXISTS parcelas_contas (
   UNIQUE (conta_id, numero)
 );
 CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas_contas(vencimento);
+
+CREATE TABLE IF NOT EXISTS mov_gado (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
+  tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('entrada','venda','saida')),
+  descricao VARCHAR(200) NOT NULL,
+  quantidade INTEGER NOT NULL CHECK (quantidade > 0),
+  peso_medio_arrobas NUMERIC(10,2),
+  valor NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (valor >= 0),
+  parceiro VARCHAR(120),
+  data DATE NOT NULL,
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_movgado_usuario_data ON mov_gado(usuario_id, data);
+`;
+
+// Migração leve: leva vendas antigas de vendas_gado para o modelo unificado (idempotente)
+const MIGRACAO_GADO = `
+INSERT INTO mov_gado (usuario_id, transacao_id, tipo, descricao, quantidade, peso_medio_arrobas, valor, parceiro, data, observacoes)
+SELECT g.usuario_id, g.transacao_id, 'venda', g.descricao, g.quantidade,
+       CASE WHEN g.quantidade > 0 AND g.peso_arrobas IS NOT NULL THEN round(g.peso_arrobas / g.quantidade, 2) END,
+       g.valor, g.comprador, g.data, g.observacoes
+  FROM vendas_gado g
+  WHERE NOT EXISTS (SELECT 1 FROM mov_gado m WHERE m.usuario_id = g.usuario_id AND m.transacao_id = g.transacao_id);
 `;
 
 async function init() {
   const client = await pool.connect();
   try {
     await client.query(SCHEMA);
+    await client.query(MIGRACAO_GADO);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();

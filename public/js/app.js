@@ -61,7 +61,7 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Venda de Gado', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
+const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
@@ -526,50 +526,74 @@ async function carregarArmazenamento() {
 }
 setInterval(() => { if (paginaAtiva() === 'relatorios') carregarArmazenamento(); }, 60000);
 
-/* ===================== VENDA DE GADO ===================== */
-$('#btn-nova-venda-gado').addEventListener('click', () => {
+/* ===================== GADO & REBANHO ===================== */
+let tipoMovGado = 'venda'; // entrada | venda | saida
+
+$$('#pagina-gado [data-gado]').forEach(b => b.addEventListener('click', () => {
+  $$('#pagina-gado [data-gado]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
+  $$('#pagina-gado .aba').forEach(a => a.classList.remove('ativo'));
+  $(`#aba-${b.dataset.gado}`).classList.add('ativo');
+}));
+
+function abrirMovGado(tipo) {
+  tipoMovGado = tipo;
   $('#form-gado').reset();
   $('#gado-data').value = new Date().toISOString().slice(0, 10);
+  const titulos = {
+    entrada: '➕ Entrada de gado (compra ou inventário inicial)',
+    venda: '➖ Venda de gado',
+    saida: '⚠️ Saída de gado (morte, consumo, transferência)'
+  };
+  $('#gado-modal-titulo').textContent = titulos[tipo];
+  // venda exige valor; entrada pode ter custo opcional; saída não tem valor
+  $('#lbl-gado-valor').style.display = tipo === 'saida' ? 'none' : '';
+  $('#gado-valor').required = tipo === 'venda';
+  $('#lbl-gado-parceiro').firstChild.textContent = tipo === 'entrada' ? 'Vendedor/fornecedor' : 'Comprador';
+  $('#lbl-gado-forma').style.display = tipo === 'saida' ? 'none' : '';
   $('#modal-gado').showModal();
-});
+}
+$('#btn-entrada-gado').addEventListener('click', () => abrirMovGado('entrada'));
+$('#btn-venda-gado').addEventListener('click', () => abrirMovGado('venda'));
+$('#btn-saida-gado').addEventListener('click', () => abrirMovGado('saida'));
 $('#btn-cancelar-gado').addEventListener('click', () => $('#modal-gado').close());
 
 $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await api('/gado', { method: 'POST', body: {
-      descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value || 0,
-      peso_arrobas: $('#gado-arrobas').value || null, valor: $('#gado-valor').value,
-      data: $('#gado-data').value, comprador: $('#gado-comprador').value.trim() || null,
+      tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value,
+      peso_medio_arrobas: $('#gado-peso').value || null, valor: $('#gado-valor').value || 0,
+      data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null
     } });
     $('#modal-gado').close();
-    toast('Venda de gado registrada! Receita lançada nos relatórios.');
+    toast({ entrada: 'Entrada registrada!', venda: 'Venda registrada! Receita lançada nos relatórios.', saida: 'Saída registrada.' }[tipoMovGado]);
     carregarGado();
   } catch (err) { toast(err.message, true); }
 });
 
-window.excluirVendaGado = async id => {
-  if (!confirm('Excluir esta venda? A receita vinculada também será removida.')) return;
-  try { await api('/gado/' + id, { method: 'DELETE' }); toast('Venda excluída.'); carregarGado(); }
+window.excluirMovGado = async id => {
+  if (!confirm('Excluir este movimento? A transação financeira vinculada (se houver) também será removida.')) return;
+  try { await api('/gado/' + id, { method: 'DELETE' }); toast('Movimento excluído.'); carregarGado(); }
   catch (err) { toast(err.message, true); }
 };
 
 async function carregarGado() {
-  const { ano } = periodoAtual();
-  const d = await api('/gado?ano=' + ano);
+  const d = await api('/gado');
+  const r = d.rebanho;
   $('#gado-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">💰 Total vendido em ${esc(ano)}</div><div class="valor valor-rec">${BRL(d.resumo.total)}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">🐄 Cabeças vendidas</div><div class="valor">${d.resumo.quantidade}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">⚖️ Arrobas</div><div class="valor">${d.resumo.arrobas.toFixed(1)}</div></div>
-    <div class="card card-resumo"><div class="rotulo">📋 Nº de vendas</div><div class="valor">${d.resumo.vendas}</div></div>`;
-  $('#tabela-gado tbody').innerHTML = d.vendas.length ? d.vendas.map(g => `
-    <tr><td>${fmtData(g.data)}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
-    <td>${g.quantidade || '—'}</td><td>${g.peso_arrobas ? Number(g.peso_arrobas).toFixed(1) : '—'}</td>
-    <td>${esc(g.comprador || '—')}</td>
-    <td class="valor-rec">${BRL(g.valor)}</td>
-    <td><button class="btn btn-perigo" onclick="excluirVendaGado(${g.id})">Excluir</button></td></tr>`).join('')
-    : '<tr><td colspan="7">Nenhuma venda registrada neste ano.</td></tr>';
+    <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas} cabeças</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${r.entradas}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">➖ Saídas (total)</div><div class="valor">${r.saidas}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(r.vendas_valor)}</div></div>`;
+  const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
+  $('#tabela-gado tbody').innerHTML = d.movimentos.length ? d.movimentos.map(g => `
+    <tr><td>${fmtData(g.data)}</td><td>${TAGS[g.tipo]}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
+    <td>${g.quantidade}</td><td>${g.peso_medio_arrobas ? Number(g.peso_medio_arrobas).toFixed(1) : '—'}</td>
+    <td>${esc(g.parceiro || '—')}</td>
+    <td class="valor-${g.valor > 0 ? (g.tipo === 'venda' ? 'rec' : 'des') : ''}">${g.valor > 0 ? BRL(g.valor) : '—'}</td>
+    <td><button class="btn btn-perigo" data-acao="excluirMovGado" data-id="${g.id}">Excluir</button></td></tr>`).join('')
+    : '<tr><td colspan="8">Nenhum movimento registrado. Comece registrando o rebanho atual como uma entrada.</td></tr>';
 }
 
 /* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
@@ -588,16 +612,16 @@ async function carregarContasPagar() {
       <div class="linha-item">
         <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}
           <small>${c.parcelas}× de ${BRL(c.valor_total / c.parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
-        <button class="btn btn-perigo" onclick="excluirContaPagar(${c.id})">Excluir</button>
+        <button class="btn btn-perigo" data-acao="excluirContaPagar" data-id="${c.id}">Excluir</button>
       </div>
       <div class="parcelas-grid">
         ${c.parcelas.map(p => `
           <div class="parcela-linha ${p.paga ? 'paga' : ''}">
             <span>#${p.numero}</span><span>${fmtData(p.vencimento)}</span><span>${BRL(p.valor)}</span>
             ${p.paga
-              ? `<span class="tag-paga">✅ paga ${fmtData(p.paga_em)}</span><button class="btn" onclick="estornarParcela(${p.id})">Estornar</button>`
+              ? `<span class="tag-paga">✅ paga ${fmtData(p.paga_em)}</span><button class="btn" data-acao="estornarParcela" data-id="${p.id}">Estornar</button>`
               : `<select class="parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
-                 <button class="btn btn-primario" onclick="pagarParcela(${p.id}, this)">Pagar</button>`}
+                 <button class="btn btn-primario" data-acao="pagarParcela" data-id="${p.id}">Pagar</button>`}
           </div>`).join('')}
       </div>
     </div>`).join('') : '<p class="card">Nenhuma conta a pagar cadastrada em ' + esc(ano) + '. Clique em “+ Adicionar conta”.</p>';
@@ -761,6 +785,8 @@ document.addEventListener('click', event => {
   const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
     realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
-  const action = actions[button.dataset.acao];
+  const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
+    estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar };
+  const action = actions[button.dataset.acao] || actions2[button.dataset.acao];
   if (action) Promise.resolve(action(Number(button.dataset.id))).catch(e => toast(e.message, true));
 });
