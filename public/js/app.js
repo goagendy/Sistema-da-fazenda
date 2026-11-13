@@ -126,14 +126,14 @@ async function carregarDashboard() {
   const r = d.resumo;
   const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
   window._dashAtualizado = new Date();
+  $('#dash-atualizado').textContent = `Atualizado às ${window._dashAtualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 
   $('#cards-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
     <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>
-    <p class="atualizado-em" id="dash-atualizado">Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>`;
+    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
@@ -649,10 +649,25 @@ async function carregarGado() {
     <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(r.vendas_valor)}</div></div>`;
   // lista de fazendas/currais com quantidade de cabeças
   const pl = d.por_local || [];
-  $('#lista-locais-rebanho').innerHTML = pl.length ? pl.map(l => `
-    <div class="linha-item"><div class="info"><strong>${esc(l.nome)}</strong><small> · ${l.tipo}</small></div>
-      <div class="acoes-linha"><span class="tag ${l.cabecas > 0 ? 'pago' : 'cancelado'}">${l.cabecas} cabeças</span>
-      <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir</button></div></div>`).join('')
+  const vacaSvg = '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M10 15 6 8l12 3m30 4 8-7 1 13" fill="#f8f5e8" stroke="#3b493d" stroke-width="2" stroke-linejoin="round"/><path d="M13 15q2-6 10-6h20q8 0 10 8l-2 13H15z" fill="#fffdf4" stroke="#3b493d" stroke-width="2"/><path d="M22 11q4 0 7 7-3 5-10 3l-4-4zm21 1q-5 1-6 7 5 4 11 0l2-4z" fill="#725a45"/><path d="M46 18q9-4 13 3l-2 11-10 2-6-7z" fill="#fffdf4" stroke="#3b493d" stroke-width="2"/><ellipse cx="55" cy="29" rx="5" ry="3" fill="#dfa697"/><circle cx="52" cy="22" r="1.5" fill="#26372e"/><path d="M20 29v12m8-11v11m14-11v11m7-10v9" stroke="#3b493d" stroke-width="3" stroke-linecap="round"/><path d="M13 17Q5 19 8 27" fill="none" stroke="#3b493d" stroke-width="2" stroke-linecap="round"/></svg>';
+  $('#lista-locais-rebanho').innerHTML = pl.length ? pl.map(l => {
+    const cabecas = Number(l.cabecas) || 0;
+    const visiveis = Math.min(Math.max(Math.trunc(cabecas), 0), 10);
+    const restantes = Math.max(Math.trunc(cabecas) - visiveis, 0);
+    return `
+    <article class="local-pasto">
+      <header class="local-pasto-cabecalho"><div class="local-identidade"><strong>${esc(l.nome)}</strong><span>${esc(l.tipo)}</span></div>
+        <div class="local-contagem"><b>${cabecas.toLocaleString('pt-BR')}</b><span>${cabecas === 1 ? 'cabeça' : 'cabeças'}</span></div>
+      </header>
+      <div class="pasto-cena" role="img" aria-label="${cabecas} ${cabecas === 1 ? 'cabeça' : 'cabeças'} em ${esc(l.nome)}">
+        <div class="pasto-sol"></div><div class="pasto-morro"></div><div class="pasto-cerca"></div>
+        ${visiveis ? `<div class="pasto-vacas">${vacaSvg.repeat(visiveis)}${restantes ? `<span class="pasto-mais">+${restantes}</span>` : ''}</div>` : '<span class="pasto-vazio">Pasto vazio</span>'}
+        <div class="pasto-grama"></div>
+      </div>
+      <footer class="local-pasto-acoes">${cabecas < 0 ? '<span class="local-alerta">Saldo negativo · revise as movimentações</span>' : '<span class="local-legenda">Rebanho neste local</span>'}
+        <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir local</button></footer>
+    </article>`;
+  }).join('')
     : '<p>Nenhum local cadastrado. Clique em “📍 Novo local” para criar fazendas e currais.</p>';
   // atualiza selects de local (modal gado + silagem)
   const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');

@@ -85,15 +85,15 @@
 
       <!-- DASHBOARD -->
       <section id="pagina-dashboard" class="pagina ativo">
-        <div class="hero-dashboard" aria-hidden="true">
-          <div class="hero-sol"></div>
-          <div class="hero-colina a"></div>
-          <div class="hero-colina b"></div>
-          <div class="hero-vaca">
-            <svg viewBox="0 0 200 140"><use href="#vaca-grande"/></svg>
+        <div class="hero-dashboard">
+          <div class="hero-conteudo">
+            <span class="hero-selo">FAZENDA ALTO ALEGRE · GESTÃO</span>
+            <h3>Uma visão clara da sua fazenda.</h3>
+            <p>Acompanhe o caixa, as contas e a operação em um só lugar.</p>
           </div>
+          <button class="btn btn-destaque" id="btn-dashboard-trans">+ Novo lançamento</button>
         </div>
-        <div class="barra-acoes"><button class="btn btn-primario" id="btn-dashboard-trans">+ Lançamento financeiro</button><p>Saldo de caixa: somente movimentações pagas. Pendências são exibidas separadamente.</p></div>
+        <div class="dashboard-notas"><p>O saldo considera movimentações pagas. Contas pendentes aparecem separadamente.</p><span class="atualizado-em" id="dash-atualizado"></span></div>
         <div class="cards" id="cards-resumo"></div>
         <div class="grade-graficos">
           <div class="card grafico-card"><h3>Receitas × Despesas (12 meses)</h3><canvas id="graf-linha"></canvas></div>

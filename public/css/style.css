@@ -583,6 +583,63 @@ dialog h3 { border-bottom-color: #e8ede5; }
   .hero-dashboard { height: 112px; }
   .card-resumo { padding: 15px; }
 }
+
+/* Dashboard executivo: mensagem útil, atualização visível e gráficos legíveis. */
+.hero-dashboard {
+  min-height: 176px;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px clamp(22px, 4vw, 48px);
+  border: 1px solid rgba(255,255,255,.1);
+  background:
+    radial-gradient(circle at 88% 20%, rgba(215,181,100,.17), transparent 23%),
+    linear-gradient(112deg, #173c2d 0%, #22563c 62%, #2c6847 100%);
+  box-shadow: 0 12px 28px rgba(22,59,44,.15);
+}
+.hero-dashboard::after {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  right: 11%;
+  top: -170px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 50%;
+  box-shadow: 0 0 0 24px rgba(255,255,255,.025), 0 0 0 52px rgba(255,255,255,.02);
+  pointer-events: none;
+}
+.hero-conteudo { position: relative; z-index: 1; }
+.hero-selo { color: #e6c978; font-size: .68rem; font-weight: 750; letter-spacing: .15em; }
+.hero-conteudo h3 { margin: 8px 0 5px; color: #fff; font-size: clamp(1.35rem, 2.5vw, 1.8rem); letter-spacing: -.025em; }
+.hero-conteudo p { color: #d4e1d8; font-size: .92rem; }
+.btn-destaque { position: relative; z-index: 1; flex: 0 0 auto; padding: 12px 18px; color: #332a17; background: #e7c66e; box-shadow: 0 6px 16px rgba(9,30,19,.18); }
+.btn-destaque:hover { background: #f0d58c; }
+.dashboard-notas { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: #758279; font-size: .8rem; }
+.dashboard-notas .atualizado-em { margin: 0; white-space: nowrap; }
+#cards-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grade-graficos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grafico-card { height: 340px; }
+.grafico-card h3, #card-pendentes h3 { padding-bottom: 10px; border-bottom: 1px solid #edf0ea; }
+#card-pendentes { min-height: 340px; }
+#lista-pendentes > p { padding: 18px 0; color: #6f7b72; }
+@media (max-width: 1120px) {
+  #cards-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .hero-dashboard { min-height: 160px; padding: 24px 20px; }
+  .grade-graficos { grid-template-columns: 1fr; }
+  #cards-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grafico-card { height: 310px; }
+}
+@media (max-width: 480px) {
+  .hero-dashboard { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .dashboard-notas { align-items: flex-start; flex-direction: column; gap: 3px; }
+  #cards-resumo { grid-template-columns: 1fr 1fr; }
+  .card-resumo { min-width: 0; }
+}
 #lista-checklist .linha-item:hover { background: #f2f6ee; }
 #lista-checklist .linha-item .acoes-linha button { border: none; border-radius: 8px; padding: 7px 14px; font-size: .85rem; font-weight: 700; cursor: pointer; }
 #lista-checklist p { color: #8a9a8d; font-size: .9rem; padding: 4px 2px; }
@@ -591,6 +648,56 @@ dialog h3 { border-bottom-color: #e8ede5; }
 #card-locais-rebanho { background: linear-gradient(160deg, #fffdf4, #fdf6e3); }
 #lista-locais-rebanho .linha-item .info small { text-transform: capitalize; }
 #lista-locais-rebanho .tag { font-size: .85rem; padding: 5px 12px; }
+
+/* Fazendas e currais como pastos ilustrados, com o saldo real em destaque. */
+#card-locais-rebanho { padding: 20px; }
+#lista-locais-rebanho {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.local-pasto {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #dfe8dc;
+  border-radius: 15px;
+  background: #fffefa;
+  box-shadow: 0 4px 14px rgba(27,54,38,.06);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.local-pasto:hover { transform: translateY(-2px); box-shadow: 0 9px 22px rgba(27,54,38,.11); }
+.local-pasto-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 16px 12px; }
+.local-identidade { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.local-identidade strong { overflow: hidden; color: #203d2d; text-overflow: ellipsis; white-space: nowrap; font-size: .98rem; }
+.local-identidade span { color: #76847a; text-transform: capitalize; font-size: .76rem; }
+.local-contagem { flex: 0 0 auto; display: flex; align-items: baseline; gap: 5px; color: #24563a; }
+.local-contagem b { font-size: 1.45rem; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.local-contagem span { color: #718076; font-size: .73rem; }
+.pasto-cena {
+  position: relative;
+  isolation: isolate;
+  height: 112px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #dcecf0 0%, #f0f0d9 54%, #a6c87c 55%, #73a754 100%);
+}
+.pasto-sol { position: absolute; top: 14px; right: 25px; width: 25px; height: 25px; border-radius: 50%; background: #f1ce72; box-shadow: 0 0 22px rgba(241,206,114,.4); }
+.pasto-morro { position: absolute; z-index: 0; left: -8%; right: 28%; bottom: 30px; height: 64px; border-radius: 55% 65% 0 0; background: #91bd81; transform: rotate(-3deg); }
+.pasto-cerca { position: absolute; z-index: 1; left: 0; right: 0; bottom: 30px; height: 23px; border-top: 3px solid rgba(115,83,48,.76); border-bottom: 3px solid rgba(115,83,48,.76); opacity: .72; }
+.pasto-cerca::before { content: ''; position: absolute; inset: -6px 12% -5px; background: repeating-linear-gradient(90deg, transparent 0 34px, #765a39 34px 38px, transparent 38px 43px); }
+.pasto-vacas { position: absolute; z-index: 2; left: 13px; right: 12px; bottom: 20px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 0 2px; max-height: 78px; overflow: hidden; }
+.pasto-vacas svg { display: block; flex: 0 0 42px; width: 42px; height: 34px; filter: drop-shadow(0 2px 1px rgba(40,62,34,.18)); }
+.pasto-mais { align-self: center; margin: 0 0 5px 3px; padding: 3px 7px; border-radius: 20px; background: rgba(255,254,250,.9); color: #244d35; font-size: .73rem; font-weight: 800; }
+.pasto-vazio { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 5px 10px; border-radius: 20px; background: rgba(255,254,250,.82); color: #456548; font-size: .75rem; font-weight: 650; }
+.pasto-grama { position: absolute; z-index: 3; inset: auto 0 0; height: 12px; background: repeating-linear-gradient(108deg, transparent 0 6px, rgba(43,102,53,.58) 6px 8px, transparent 8px 13px); }
+.local-pasto-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 13px; }
+.local-legenda { color: #758279; font-size: .73rem; }
+.local-alerta { color: #a33b2e; font-size: .73rem; font-weight: 700; }
+.local-pasto-acoes .btn { padding: 7px 10px; min-height: 34px; font-size: .75rem; }
+@media (max-width: 600px) {
+  #card-locais-rebanho { padding: 15px; }
+  #lista-locais-rebanho { grid-template-columns: 1fr; gap: 12px; }
+}
 
 /* ===================== SILAGEM ===================== */
 #pagina-silagem .card-resumo .valor { color: #5d4a00; }
