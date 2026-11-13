@@ -167,6 +167,7 @@ CREATE INDEX IF NOT EXISTS idx_checklist_usuario ON checklist(usuario_id);
 
 // Migração leve: leva vendas antigas de vendas_gado para o modelo unificado (idempotente)
 const MIGRACAO_GADO = `
+ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS local_id INTEGER REFERENCES locais_rebanho(id) ON DELETE SET NULL;
 INSERT INTO mov_gado (usuario_id, transacao_id, tipo, descricao, quantidade, peso_medio_arrobas, valor, parceiro, data, observacoes)
 SELECT g.usuario_id, g.transacao_id, 'venda', g.descricao, g.quantidade,
        CASE WHEN g.quantidade > 0 AND g.peso_arrobas IS NOT NULL THEN round(g.peso_arrobas / g.quantidade, 2) END,
