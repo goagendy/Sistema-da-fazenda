@@ -61,7 +61,7 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
+const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Venda de Gado', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
@@ -79,7 +79,7 @@ $('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remov
 function carregarPagina(pag) {
   ({
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
-    planejamento: carregarPlanejamento, contas: carregarContas, resultados: carregarResultados
+    planejamento: carregarPlanejamento, gado: carregarGado, contas: carregarContas, resultados: carregarResultados
   }[pag] || (() => Promise.resolve()))().catch(e => toast(e.message, true));
 }
 
@@ -90,9 +90,11 @@ function periodoAtual() {
 function initPeriodo() {
   const hoje = new Date();
   const selMes = $('#filtro-mes'), selAno = $('#filtro-ano');
+  // Sempre inicia no mês e ano atuais (independe de como a última sessão terminou).
   selMes.innerHTML = '<option value="">Ano inteiro</option>' + MESES.map((m, i) => `<option value="${i + 1}" ${i === hoje.getMonth() ? 'selected' : ''}>${m}</option>`).join('');
   const anos = new Set(Array.from({ length: hoje.getFullYear() - 1900 + 6 }, (_, i) => hoje.getFullYear() + 5 - i));
   selAno.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">${a}</option>`).join('');
+  selAno.value = String(hoje.getFullYear());
   selMes.onchange = selAno.onchange = () => { paginaTrans = 1; Object.keys(graficos).forEach(k => { graficos[k]?.destroy(); delete graficos[k]; }); carregarPagina(paginaAtiva()); };
 }
 function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'dashboard'; }
@@ -192,6 +194,7 @@ async function preencherCategorias() {
   const porTipo = t => categorias.filter(c => c.tipo === t);
   $('#tr-cat').innerHTML = '<option value="" data-tipo="">Sem categoria</option>' + porTipo('receita').concat(porTipo('despesa')).map(c => `<option value="${c.id}" data-tipo="${c.tipo}">${esc(c.nome)}</option>`).join('');
   $('#filtro-cat-trans').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  $('#rel-cat').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#proj-cat').innerHTML = '<option value="">Sem categoria</option>' + porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item"><span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span><span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span></div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
@@ -305,13 +308,16 @@ window.excluirTrans = async id => {
 /* ===================== RELATÓRIOS ===================== */
 $('#btn-rel-gerar').addEventListener('click', gerarRelatorio);
 $('#btn-rel-csv').addEventListener('click', exportarCSV);
+$('#rel-cat').addEventListener('change', () => gerarRelatorio().catch(e => toast(e.message, true)));
 
 async function gerarRelatorio() {
   const { mes, ano } = periodoAtual();
   const tipo = $('#rel-tipo').value;
   if (tipo === 'mes' && !mes) throw new Error('Selecione um mês ou escolha relatório anual.');
   const qs = new URLSearchParams({ ano }); if (tipo === 'mes' && mes) qs.set('mes', mes);
+  if ($('#rel-cat').value) qs.set('categoria', $('#rel-cat').value);
   const r = await api('/relatorios?' + qs);
+  const nomeCat = $('#rel-cat').selectedOptions[0]?.textContent;
   $('#rel-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">Receitas</div><div class="valor valor-rec">${BRL(r.resumo.receitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">Despesas</div><div class="valor valor-des">${BRL(r.resumo.despesas)}</div></div>
@@ -338,6 +344,7 @@ function exportarCSV() {
   const { mes, ano } = periodoAtual();
   const qs = new URLSearchParams({ ano, formato: 'csv' });
   if ($('#rel-tipo').value === 'mes' && mes) qs.set('mes', mes);
+  if ($('#rel-cat').value) qs.set('categoria', $('#rel-cat').value);
 
   // precisa do header Authorization: busca como blob
   fetch('/api/relatorios?' + qs)
@@ -501,6 +508,126 @@ window.realizarProj = async id => {
   toast('Despesa registrada!'); carregarPlanejamento();
 };
 
+/* ===================== VENDA DE GADO ===================== */
+$('#btn-nova-venda-gado').addEventListener('click', () => {
+  $('#form-gado').reset();
+  $('#gado-data').value = new Date().toISOString().slice(0, 10);
+  $('#modal-gado').showModal();
+});
+$('#btn-cancelar-gado').addEventListener('click', () => $('#modal-gado').close());
+
+$('#form-gado').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/gado', { method: 'POST', body: {
+      descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value || 0,
+      peso_arrobas: $('#gado-arrobas').value || null, valor: $('#gado-valor').value,
+      data: $('#gado-data').value, comprador: $('#gado-comprador').value.trim() || null,
+      forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null
+    } });
+    $('#modal-gado').close();
+    toast('Venda de gado registrada! Receita lançada nos relatórios.');
+    carregarGado();
+  } catch (err) { toast(err.message, true); }
+});
+
+window.excluirVendaGado = async id => {
+  if (!confirm('Excluir esta venda? A receita vinculada também será removida.')) return;
+  try { await api('/gado/' + id, { method: 'DELETE' }); toast('Venda excluída.'); carregarGado(); }
+  catch (err) { toast(err.message, true); }
+};
+
+async function carregarGado() {
+  const { ano } = periodoAtual();
+  const d = await api('/gado?ano=' + ano);
+  $('#gado-resumo').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">💰 Total vendido em ${esc(ano)}</div><div class="valor valor-rec">${BRL(d.resumo.total)}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">🐄 Cabeças vendidas</div><div class="valor">${d.resumo.quantidade}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">⚖️ Arrobas</div><div class="valor">${d.resumo.arrobas.toFixed(1)}</div></div>
+    <div class="card card-resumo"><div class="rotulo">📋 Nº de vendas</div><div class="valor">${d.resumo.vendas}</div></div>`;
+  $('#tabela-gado tbody').innerHTML = d.vendas.length ? d.vendas.map(g => `
+    <tr><td>${fmtData(g.data)}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
+    <td>${g.quantidade || '—'}</td><td>${g.peso_arrobas ? Number(g.peso_arrobas).toFixed(1) : '—'}</td>
+    <td>${esc(g.comprador || '—')}</td>
+    <td class="valor-rec">${BRL(g.valor)}</td>
+    <td><button class="btn btn-perigo" onclick="excluirVendaGado(${g.id})">Excluir</button></td></tr>`).join('')
+    : '<tr><td colspan="7">Nenhuma venda registrada neste ano.</td></tr>';
+}
+
+/* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
+async function carregarContasPagar() {
+  const { ano } = periodoAtual();
+  const d = await api('/contas-pagar?ano=' + ano);
+  const totalFalta = d.contas.reduce((s, c) => s + c.falta, 0);
+  const totalPago = d.contas.reduce((s, c) => s + c.pago, 0);
+  const emAtraso = d.contas.flatMap(c => c.parcelas).filter(p => !p.paga && p.vencimento && p.vencimento < new Date().toISOString().slice(0,10)).length;
+  $('#contas-resumo').innerHTML = `
+    <div class="card card-resumo vermelho"><div class="rotulo">💸 Falta pagar</div><div class="valor">${BRL(totalFalta)}</div></div>
+    <div class="card card-resumo"><div class="rotulo">✅ Já pago</div><div class="valor valor-rec">${BRL(totalPago)}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">⏰ Parcelas em atraso</div><div class="valor">${emAtraso}</div></div>`;
+  $('#lista-contas-pagar').innerHTML = d.contas.length ? d.contas.map(c => `
+    <div class="card">
+      <div class="linha-item">
+        <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}
+          <small>${c.parcelas}× de ${BRL(c.valor_total / c.parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
+        <button class="btn btn-perigo" onclick="excluirContaPagar(${c.id})">Excluir</button>
+      </div>
+      <div class="parcelas-grid">
+        ${c.parcelas.map(p => `
+          <div class="parcela-linha ${p.paga ? 'paga' : ''}">
+            <span>#${p.numero}</span><span>${fmtData(p.vencimento)}</span><span>${BRL(p.valor)}</span>
+            ${p.paga
+              ? `<span class="tag-paga">✅ paga ${fmtData(p.paga_em)}</span><button class="btn" onclick="estornarParcela(${p.id})">Estornar</button>`
+              : `<select class="parcela-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+                 <button class="btn btn-primario" onclick="pagarParcela(${p.id}, this)">Pagar</button>`}
+          </div>`).join('')}
+      </div>
+    </div>`).join('') : '<p class="card">Nenhuma conta a pagar cadastrada em ' + esc(ano) + '. Clique em “+ Adicionar conta”.</p>';
+}
+
+$('#btn-nova-conta').addEventListener('click', () => {
+  $('#form-conta').reset(); $('#cp-parcelas').value = 1;
+  $('#cp-venc').value = new Date().toISOString().slice(0, 10);
+  $('#modal-conta').showModal();
+});
+$('#btn-cancelar-conta').addEventListener('click', () => $('#modal-conta').close());
+
+$('#form-conta').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/contas-pagar', { method: 'POST', body: {
+      titulo: $('#cp-titulo').value, valor_total: $('#cp-valor').value,
+      parcelas: $('#cp-parcelas').value, primeiro_vencimento: $('#cp-venc').value,
+      local: $('#cp-local').value.trim() || null, forma: $('#cp-forma').value,
+      observacoes: $('#cp-obs').value || null
+    } });
+    $('#modal-conta').close();
+    toast('Conta adicionada! As parcelas entram no painel de contas a pagar.');
+    carregarContas('pagar');
+  } catch (err) { toast(err.message, true); }
+});
+
+window.pagarParcela = async (id, el) => {
+  const forma = el?.closest('.parcela-linha')?.querySelector('.parcela-forma')?.value || 'dinheiro';
+  try {
+    await api('/contas-pagar/parcela/' + id + '/pagar', { method: 'PATCH', body: { forma } });
+    toast('Parcela paga! Despesa lançada em todos os relatórios.');
+    carregarContas('pagar'); carregarPagina('dashboard');
+  } catch (e) { toast(e.message, true); }
+};
+
+window.estornarParcela = async id => {
+  if (!confirm('Estornar esta parcela? A despesa lançada será removida dos relatórios.')) return;
+  try { await api('/contas-pagar/parcela/' + id + '/estornar', { method: 'PATCH' }); toast('Parcela estornada.'); carregarContas('pagar'); }
+  catch (e) { toast(e.message, true); }
+};
+
+window.excluirContaPagar = async id => {
+  if (!confirm('Excluir esta conta e TODAS as parcelas? As despesas já pagas também serão removidas dos relatórios.')) return;
+  try { await api('/contas-pagar/' + id, { method: 'DELETE' }); toast('Conta excluída.'); carregarContas('pagar'); }
+  catch (e) { toast(e.message, true); }
+};
+
 /* ===================== CONTAS ===================== */
 $$('[data-conta]').forEach(b => b.addEventListener('click', () => {
   $$('[data-conta]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
@@ -509,11 +636,13 @@ $$('[data-conta]').forEach(b => b.addEventListener('click', () => {
 
 async function carregarContas(modo) {
   modo = modo || ($('[data-conta].ativo')?.dataset.conta) || 'pagar';
+  $('#painel-contas-pagar').hidden = modo !== 'pagar';
+  $('#painel-contas-receber').hidden = modo !== 'receber';
+  if (modo === 'pagar') return carregarContasPagar();
   const { ano, mes } = periodoAtual();
   const d = await api('/contas?' + new URLSearchParams({ modo, ano, ...(mes ? { mes } : {}) }));
-  const pagar = modo === 'pagar';
   $('#contas-resumo').innerHTML = `
-    <div class="card card-resumo ${pagar ? 'vermelho' : ''}"><div class="rotulo">${pagar ? '💸 Total a pagar' : '💰 Total a receber'}</div><div class="valor">${BRL(d.total)}</div></div>
+    <div class="card card-resumo"><div class="rotulo">💰 Total a receber</div><div class="valor">${BRL(d.total)}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">⏰ Contas em atraso</div><div class="valor">${d.atrasadas}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">📋 Títulos pendentes</div><div class="valor">${d.contas.length}</div></div>`;
   $('#tabela-contas tbody').innerHTML = d.contas.map(c => `

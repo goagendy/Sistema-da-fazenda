@@ -166,16 +166,23 @@ router.get('/dashboard', async (req, res) => {
   }
 });
 
-// GET /api/relatorios?ano=&mes=&tipo=csv
+// GET /api/relatorios?ano=&mes=&categoria=&tipo=csv
 router.get('/relatorios', async (req, res) => {
   try {
     const { ano, mes, de, ate } = periodo(req);
     const uid = req.usuario.id;
+    let filtroCat = '';
+    const params = [uid, de, ate];
+    if (req.query.categoria) {
+      if (!/^\d+$/.test(String(req.query.categoria))) return res.status(400).json({ erro: 'Categoria inválida.' });
+      filtroCat = ' AND t.categoria_id=$4';
+      params.push(Number(req.query.categoria));
+    }
     const { rows } = await pool.query(
       `SELECT t.data, t.tipo, c.nome AS categoria, t.descricao, t.valor::float, t.status, t.forma_pagamento
        FROM transacoes t LEFT JOIN categorias c ON c.id = t.categoria_id
-       WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3
-       ORDER BY t.data, t.tipo DESC`, [uid, de, ate]);
+       WHERE t.usuario_id=$1 AND t.status='pago' AND t.data BETWEEN $2 AND $3${filtroCat}
+       ORDER BY t.data, t.tipo DESC`, params);
 
     const resumo = { receitas: 0, despesas: 0 };
     const porCategoria = Object.create(null);
@@ -197,7 +204,8 @@ router.get('/relatorios', async (req, res) => {
       csv += `"PERÍODO ${de} a ${ate}";;;;"Despesas";${String(resumo.despesas).replace('.', ',')}\n`;
       csv += `;;;;"Saldo";${String(arredondar(resumo.receitas - resumo.despesas)).replace('.', ',')}\n`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="relatorio-${de}_a_${ate}.csv"`);
+      const sufixo = req.query.categoria ? `-${rows[0]?.categoria || 'categoria'}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-') : '';
+      res.setHeader('Content-Disposition', `attachment; filename="relatorio${sufixo}-${de}_a_${ate}.csv"`);
       return res.send(csv);
     }
 

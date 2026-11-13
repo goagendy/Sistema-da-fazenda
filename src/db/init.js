@@ -74,6 +74,45 @@ CREATE TABLE IF NOT EXISTS despesas_projetadas (
   observacoes TEXT,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS vendas_gado (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
+  descricao VARCHAR(200) NOT NULL,
+  quantidade INTEGER NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
+  peso_arrobas NUMERIC(10,2),
+  valor NUMERIC(12,2) NOT NULL CHECK (valor > 0),
+  comprador VARCHAR(120),
+  data DATE NOT NULL,
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_gado_usuario_data ON vendas_gado(usuario_id, data);
+
+CREATE TABLE IF NOT EXISTS contas_pagar (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  titulo VARCHAR(120) NOT NULL,
+  local VARCHAR(120),
+  valor_total NUMERIC(12,2) NOT NULL CHECK (valor_total > 0),
+  parcelas INTEGER NOT NULL CHECK (parcelas BETWEEN 1 AND 120),
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS parcelas_contas (
+  id SERIAL PRIMARY KEY,
+  conta_id INTEGER NOT NULL REFERENCES contas_pagar(id) ON DELETE CASCADE,
+  numero INTEGER NOT NULL CHECK (numero >= 1),
+  valor NUMERIC(12,2) NOT NULL CHECK (valor > 0),
+  vencimento DATE NOT NULL,
+  paga BOOLEAN NOT NULL DEFAULT false,
+  paga_em DATE,
+  forma VARCHAR(30) NOT NULL DEFAULT 'dinheiro',
+  UNIQUE (conta_id, numero)
+);
+CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas_contas(vencimento);
 `;
 
 async function init() {

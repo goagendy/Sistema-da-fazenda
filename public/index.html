@@ -61,6 +61,7 @@
         <a href="#" data-pagina="transacoes">💰 Transações</a>
         <a href="#" data-pagina="relatorios">📈 Relatórios</a>
         <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
+        <a href="#" data-pagina="gado">🐄 Venda de Gado</a>
         <a href="#" data-pagina="contas">📅 Contas</a>
         <a href="#" data-pagina="resultados">🏆 Resultados</a>
       </nav>
@@ -121,6 +122,7 @@
       <section id="pagina-relatorios" class="pagina">
         <div class="barra-acoes">
           <select id="rel-tipo"><option value="mes">Relatório mensal</option><option value="ano">Relatório anual</option></select>
+          <select id="rel-cat"><option value="">Todas as categorias</option></select>
           <button class="btn btn-primario" id="btn-rel-gerar">Gerar</button>
           <button class="btn btn-dourado" id="btn-rel-csv">⬇ Exportar CSV</button>
           <button class="btn btn-dourado" id="btn-rel-excel">⬇ Baixar Excel geral</button>
@@ -187,6 +189,20 @@
         </div>
       </section>
 
+      <!-- VENDA DE GADO -->
+      <section id="pagina-gado" class="pagina">
+        <div class="barra-acoes">
+          <button class="btn btn-primario" id="btn-nova-venda-gado">+ Registrar venda de gado</button>
+        </div>
+        <div class="cards" id="gado-resumo"></div>
+        <div class="card tabela-card">
+          <table id="tabela-gado">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Cabeças</th><th>Arrobas</th><th>Comprador</th><th>Valor</th><th>Ações</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- CONTAS -->
       <section id="pagina-contas" class="pagina">
         <div class="sub-abas">
@@ -194,7 +210,15 @@
           <button data-conta="receber">A receber</button>
         </div>
         <div class="cards" id="contas-resumo"></div>
-        <div class="card tabela-card"><table id="tabela-contas"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th>Situação</th><th>Valor</th><th>Ações</th></tr></thead><tbody></tbody></table></div>
+        <div id="painel-contas-pagar" class="aba ativo">
+          <div class="barra-acoes">
+            <button class="btn btn-primario" id="btn-nova-conta">+ Adicionar conta</button>
+          </div>
+          <div id="lista-contas-pagar"></div>
+        </div>
+        <div id="painel-contas-receber">
+          <div class="card tabela-card"><table id="tabela-contas"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th>Situação</th><th>Valor</th><th>Ações</th></tr></thead><tbody></tbody></table></div>
+        </div>
       </section>
 
       <!-- RESULTADOS -->
@@ -238,6 +262,57 @@
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal de venda de gado -->
+  <dialog id="modal-gado">
+    <form id="form-gado" method="dialog">
+      <h3>Registrar venda de gado</h3>
+      <label>Descrição<input type="text" id="gado-desc" placeholder="Ex.: Venda de 20 bois magros" required maxlength="200"></label>
+      <div class="campo-duplo">
+        <label>Cabeças de gado<input type="number" id="gado-qtd" min="0" step="1"></label>
+        <label>Arrobas<input type="number" id="gado-arrobas" min="0" step="0.1"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Valor (R$)<input type="number" id="gado-valor" min="0.01" step="0.01" required></label>
+        <label>Data da venda<input type="date" id="gado-data" required></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Comprador<input type="text" id="gado-comprador" maxlength="120"></label>
+        <label>Forma de recebimento
+          <select id="gado-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+        </label>
+      </div>
+      <label>Observações<textarea id="gado-obs" rows="2"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-gado">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Registrar venda</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal de conta a pagar -->
+  <dialog id="modal-conta">
+    <form id="form-conta" method="dialog">
+      <h3>Adicionar conta a pagar</h3>
+      <label>Título<input type="text" id="cp-titulo" placeholder="Ex.: Depósito Materiais João" required maxlength="120"></label>
+      <div class="campo-duplo">
+        <label>Valor total (R$)<input type="number" id="cp-valor" min="0.01" step="0.01" required></label>
+        <label>Nº de parcelas<input type="number" id="cp-parcelas" min="1" max="120" value="1" required></label>
+      </div>
+      <div class="campo-duplo">
+        <label>1º vencimento<input type="date" id="cp-venc" required></label>
+        <label>Local / fornecedor<input type="text" id="cp-local" maxlength="120"></label>
+      </div>
+      <label>Forma de pagamento
+        <select id="cp-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
+      </label>
+      <label>Observações<textarea id="cp-obs" rows="2"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-conta">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar conta</button>
       </div>
     </form>
   </dialog>

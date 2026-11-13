@@ -31,6 +31,8 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/transacoes', require('./routes/transacoes'));
 app.use('/api', require('./routes/financeiro'));
 app.use('/api/planejamento', require('./routes/planejamento'));
+app.use('/api/gado', require('./routes/gado'));
+app.use('/api/contas-pagar', require('./routes/contas-pagar'));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ erro: 'Rota não encontrada.' });
