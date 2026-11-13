@@ -70,6 +70,8 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   const pag = a.dataset.pagina;
   $('#pagina-' + pag).classList.add('ativo');
   $('#titulo-pagina').textContent = TITULOS[pag];
+  const icone = { dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
+  $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
   carregarPagina(pag);
 }));
