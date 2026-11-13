@@ -576,21 +576,27 @@ $$('#pagina-gado [data-gado]').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.gado === 'relatorio') renderRelatorioGado();
 }));
 
-function abrirMovGado(tipo) {
+function abrirMovGado(tipo, opcoes = {}) {
   tipoMovGado = tipo;
   $('#form-gado').reset();
   $('#gado-data').value = new Date().toISOString().slice(0, 10);
+  const semCompra = tipo === 'entrada' && opcoes.semCompra === true;
   const titulos = {
     entrada: '➕ Entrada de gado (compra ou inventário inicial)',
     venda: '➖ Venda de gado',
     saida: '⚠️ Saída de gado (morte, consumo, transferência)'
   };
-  $('#gado-modal-titulo').textContent = titulos[tipo];
+  $('#gado-modal-titulo').textContent = semCompra ? '➕ Adicionar gado sem compra' : titulos[tipo];
+  $('#gado-desc').placeholder = semCompra
+    ? 'Ex.: Nascimento, inventário inicial ou transferência recebida'
+    : 'Ex.: Compra de 20 bois magros do Sr. João';
+  if (opcoes.localId) $('#gado-local').value = String(opcoes.localId);
   // venda exige valor; entrada pode ter custo opcional; saída não tem valor
-  $('#lbl-gado-valor').style.display = tipo === 'saida' ? 'none' : '';
+  $('#lbl-gado-valor').style.display = tipo === 'saida' || semCompra ? 'none' : '';
   $('#gado-valor').required = tipo === 'venda';
-  $('#lbl-gado-parceiro').firstChild.textContent = tipo === 'entrada' ? 'Vendedor/fornecedor' : 'Comprador';
-  $('#lbl-gado-forma').style.display = tipo === 'saida' ? 'none' : '';
+  $('#lbl-gado-parceiro').firstChild.textContent = semCompra ? 'Origem (opcional)' : tipo === 'entrada' ? 'Vendedor/fornecedor' : 'Comprador';
+  $('#lbl-gado-forma').style.display = tipo === 'saida' || semCompra ? 'none' : '';
+  $('#btn-salvar-gado').textContent = semCompra ? 'Adicionar ao rebanho' : 'Salvar';
   $('#modal-gado').showModal();
 }
 $('#btn-entrada-gado').addEventListener('click', () => abrirMovGado('entrada'));
@@ -613,6 +619,7 @@ window.excluirLocal = async id => {
   try { await api('/gado/locais/' + id, { method: 'DELETE' }); toast('Local excluído.'); carregarGado(); }
   catch (err) { toast(err.message, true); }
 };
+window.adicionarGadoLocal = id => abrirMovGado('entrada', { localId: id, semCompra: true });
 
 $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
@@ -625,7 +632,7 @@ $('#form-gado').addEventListener('submit', async e => {
       local_id: $('#gado-local').value || null
     } });
     $('#modal-gado').close();
-    toast({ entrada: 'Entrada registrada!', venda: 'Venda registrada! Receita lançada nos relatórios.', saida: 'Saída registrada.' }[tipoMovGado]);
+    toast(tipoMovGado === 'entrada' ? 'Gado adicionado ao rebanho!' : tipoMovGado === 'venda' ? 'Venda registrada! Receita lançada nos relatórios.' : 'Saída registrada.');
     carregarGado();
   } catch (err) { toast(err.message, true); }
 });
@@ -665,7 +672,8 @@ async function carregarGado() {
         <div class="pasto-grama"></div>
       </div>
       <footer class="local-pasto-acoes">${cabecas < 0 ? '<span class="local-alerta">Saldo negativo · revise as movimentações</span>' : '<span class="local-legenda">Rebanho neste local</span>'}
-        <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir local</button></footer>
+        <div class="local-botoes"><button class="btn btn-local-adicionar" data-acao="adicionarGadoLocal" data-id="${l.id}">+ Adicionar gado</button>
+        <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir</button></div></footer>
     </article>`;
   }).join('')
     : '<p>Nenhum local cadastrado. Clique em “📍 Novo local” para criar fazendas e currais.</p>';
@@ -1032,7 +1040,7 @@ document.addEventListener('click', event => {
     realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
-    duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
+    duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal, adicionarGadoLocal: window.adicionarGadoLocal,
     excluirSilagem: window.excluirSilagem, excluirCheck: window.excluirCheck };
   if (button.dataset.acao === 'toggleCheck')
     return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));

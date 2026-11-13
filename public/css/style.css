@@ -690,10 +690,13 @@ dialog h3 { border-bottom-color: #e8ede5; }
 .pasto-mais { align-self: center; margin: 0 0 5px 3px; padding: 3px 7px; border-radius: 20px; background: rgba(255,254,250,.9); color: #244d35; font-size: .73rem; font-weight: 800; }
 .pasto-vazio { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 5px 10px; border-radius: 20px; background: rgba(255,254,250,.82); color: #456548; font-size: .75rem; font-weight: 650; }
 .pasto-grama { position: absolute; z-index: 3; inset: auto 0 0; height: 12px; background: repeating-linear-gradient(108deg, transparent 0 6px, rgba(43,102,53,.58) 6px 8px, transparent 8px 13px); }
-.local-pasto-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 13px; }
+.local-pasto-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 13px; }
 .local-legenda { color: #758279; font-size: .73rem; }
 .local-alerta { color: #a33b2e; font-size: .73rem; font-weight: 700; }
-.local-pasto-acoes .btn { padding: 7px 10px; min-height: 34px; font-size: .75rem; }
+.local-botoes { display: flex; align-items: center; gap: 6px; }
+.local-pasto-acoes .btn { padding: 7px 9px; min-height: 34px; font-size: .73rem; white-space: nowrap; }
+.local-pasto-acoes .btn-local-adicionar { background: #e4f0e5; color: #24563a; border: 1px solid #cfe1d0; }
+.local-pasto-acoes .btn-local-adicionar:hover { background: #d4e8d7; }
 @media (max-width: 600px) {
   #card-locais-rebanho { padding: 15px; }
   #lista-locais-rebanho { grid-template-columns: 1fr; gap: 12px; }
