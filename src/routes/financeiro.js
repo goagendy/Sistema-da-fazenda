@@ -13,7 +13,7 @@ router.use(autenticar);
 router.get('/relatorios/geral.xlsx', async (req, res, next) => {
   try {
     const uid = req.usuario.id;
-    const [trans, orc, metas, proj] = await Promise.all([
+    const [trans, orc, metas, proj, gado] = await Promise.all([
       pool.query(`SELECT t.data, t.tipo, coalesce(c.nome,'Sem categoria') AS categoria, t.descricao,
                          t.valor::float AS valor, t.status, t.vencimento, t.forma_pagamento, t.observacoes
                   FROM transacoes t LEFT JOIN categorias c ON c.id=t.categoria_id
@@ -24,7 +24,9 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
                   FROM metas WHERE usuario_id=$1 ORDER BY prazo NULLS LAST,titulo`, [uid]),
       pool.query(`SELECT d.descricao, d.valor::float AS valor, d.data_prevista, coalesce(c.nome,'Sem categoria') AS categoria, d.observacoes
                   FROM despesas_projetadas d LEFT JOIN categorias c ON c.id=d.categoria_id
-                  WHERE d.usuario_id=$1 ORDER BY d.data_prevista`, [uid])
+                  WHERE d.usuario_id=$1 ORDER BY d.data_prevista`, [uid]),
+      pool.query(`SELECT data, tipo, descricao, quantidade, peso_medio_arrobas::float AS peso_medio, valor::float AS valor,
+                         parceiro, observacoes FROM mov_gado WHERE usuario_id=$1 ORDER BY data, id`, [uid])
     ]);
     const porMes = new Map();
     for (const t of trans.rows) {
@@ -74,6 +76,13 @@ router.get('/relatorios/geral.xlsx', async (req, res, next) => {
       { header: 'Data prevista', key: 'data_prevista', width: 16 }, { header: 'Categoria', key: 'categoria', width: 24 },
       { header: 'Observações', key: 'observacoes', width: 40 }
     ], proj.rows);
+    const ROTULO_GADO = { entrada: 'Entrada', venda: 'Venda', saida: 'Saída' };
+    add('Gado & Rebanho', [
+      { header: 'Data', key: 'data', width: 14 }, { header: 'Tipo', key: 'tipo_label', width: 12 },
+      { header: 'Descrição', key: 'descricao', width: 36 }, { header: 'Cabeças', key: 'quantidade', width: 10 },
+      { header: 'Peso médio (@)', key: 'peso_medio', width: 14 }, { header: 'Valor (R$)', key: 'valor', width: 16 },
+      { header: 'Parceiro', key: 'parceiro', width: 22 }, { header: 'Observações', key: 'observacoes', width: 40 }
+    ], gado.rows.map(r => ({ ...r, tipo_label: ROTULO_GADO[r.tipo] || r.tipo })));
     const buffer = await wb.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="fazenda-alto-alegre-relatorio-geral.xlsx"');

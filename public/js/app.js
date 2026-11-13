@@ -106,7 +106,9 @@ async function carregarDashboard() {
   const { mes, ano } = periodoAtual();
   const qs = new URLSearchParams({ ano }); if (mes) qs.set('mes', mes);
   const d = await api('/dashboard?' + qs);
-  if (requestId !== dashboardRequest) return;
+  // rebanho em paralelo (cache leve; atualiza os cards sem nova consulta pesada)
+  api('/gado').then(g => { window._rebanhoCache = g.rebanho.cabecas; window._rebanhoReceita = g.rebanho.vendas_valor; })
+    .catch(() => {});
   const r = d.resumo;
   const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
 
@@ -114,7 +116,8 @@ async function carregarDashboard() {
     <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
     <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>`;
+    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
@@ -581,6 +584,7 @@ window.excluirMovGado = async id => {
 async function carregarGado() {
   const d = await api('/gado');
   const r = d.rebanho;
+  window._rebanhoCache = r.cabecas; window._rebanhoReceita = r.vendas_valor; // mantém o dashboard sincronizado
   $('#gado-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas} cabeças</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${r.entradas}</div></div>

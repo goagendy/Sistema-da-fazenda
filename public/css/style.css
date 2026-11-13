@@ -323,3 +323,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .pagina { display: block !important; }
   body { background: #fff; }
 }
+
+/* ===================== AJUSTES RESPONSIVOS FINAIS ===================== */
+@media (max-width: 720px) {
+  .armaz-tabelas { max-height: 120px; overflow-y: auto; }
+  #card-armazenamento { padding: 14px; }
+  .card-resumo { min-width: calc(50% - 8px); }
+}
+.card-resumo.azul { border-left: 4px solid var(--dourado); }
+#card-rebanho-dica p { color: #6b7d6f; font-size: 0.9rem; }

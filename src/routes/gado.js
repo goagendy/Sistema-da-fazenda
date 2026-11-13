@@ -54,8 +54,8 @@ router.post('/', async (req, res) => {
   if (!TIPOS.includes(b.tipo) || !v.text(b.descricao, 200) || !v.integer(b.quantidade, 1) || !v.date(b.data) ||
     (b.peso_medio_arrobas !== undefined && b.peso_medio_arrobas !== '' && !(Number(b.peso_medio_arrobas) >= 0)) ||
     (valor > 0 && !v.money(valor)) ||
-    (b.parceiro !== undefined && !v.text(b.parceiro, 120)) ||
-    (b.observacoes !== undefined && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ||
+    (b.parceiro != null && b.parceiro !== '' && !v.text(b.parceiro, 120)) ||
+    (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ||
     (b.forma_pagamento && !FORMAS.includes(b.forma_pagamento)))
     return res.status(400).json({ erro: 'Dados do movimento inválidos.' });
   if (b.tipo === 'venda' && !(valor > 0)) return res.status(400).json({ erro: 'Informe o valor recebido na venda.' });
