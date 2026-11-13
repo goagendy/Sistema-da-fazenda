@@ -214,6 +214,10 @@
           <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar.</p></div>
         </div>
         <div id="aba-historico" class="aba">
+          <div class="barra-acoes">
+            <select id="filtro-tipo-gado"><option value="">Todos os tipos</option><option value="entrada">Entradas</option><option value="venda">Vendas</option><option value="saida">Saídas</option></select>
+            <select id="filtro-ano-gado"></select>
+          </div>
           <div class="card tabela-card">
             <table id="tabela-gado">
               <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Cabeças</th><th>Peso médio (@)</th><th>Parceiro</th><th>Valor (R$)</th><th>Ações</th></tr></thead>

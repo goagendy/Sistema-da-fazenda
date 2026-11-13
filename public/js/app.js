@@ -243,6 +243,7 @@ function linhaTrans(t) {
     <td class="valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</td>
     <td><div class="acoes-linha">
       <button title="Editar" data-acao="abrirModal" data-id="${t.id}">✏️</button>
+      <button title="Duplicar (para lançamentos recorrentes)" data-acao="duplicarTrans" data-id="${t.id}">📋</button>
       <button title="Excluir" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
     </div></td></tr>`;
 }
@@ -307,6 +308,20 @@ window.excluirTrans = async id => {
   if (!confirm('Excluir esta transação?')) return;
   try { await api('/transacoes/' + id, { method: 'DELETE' }); toast('Transação excluída.'); carregarTransacoes(); }
   catch (err) { toast(err.message, true); }
+};
+
+// Duplica uma transação: abre o modal pré-preenchido com a data de hoje — ideal para recorrências
+window.duplicarTrans = id => {
+  const t = window._transCache?.[id];
+  if (!t) return;
+  abrirModal(null);
+  $('#modal-titulo').textContent = 'Duplicar transação';
+  $('#tr-tipo').value = t.tipo; sincronizarCategorias();
+  $('#tr-cat').value = t.categoria_id || '';
+  $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor;
+  $('#tr-data').value = new Date().toISOString().slice(0, 10); // data = hoje
+  $('#tr-venc').value = ''; $('#tr-status').value = 'pago';
+  $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
 };
 
 /* ===================== RELATÓRIOS ===================== */
@@ -591,14 +606,24 @@ async function carregarGado() {
     <div class="card card-resumo vermelho"><div class="rotulo">➖ Saídas (total)</div><div class="valor">${r.saidas}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(r.vendas_valor)}</div></div>`;
   const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
-  $('#tabela-gado tbody').innerHTML = d.movimentos.length ? d.movimentos.map(g => `
+  // filtros do histórico (tipo e ano)
+  const fTipo = $('#filtro-tipo-gado').value, fAno = $('#filtro-ano-gado').value;
+  const anosDisp = [...new Set(d.movimentos.map(m => m.data.slice(0, 4)))].sort().reverse();
+  if ($('#filtro-ano-gado').options.length !== anosDisp.length + 1) {
+    $('#filtro-ano-gado').innerHTML = '<option value="">Todos os anos</option>' + anosDisp.map(a => `<option value="${a}">${a}</option>`).join('');
+  }
+  const visiveis = d.movimentos.filter(m => (!fTipo || m.tipo === fTipo) && (!fAno || m.data.startsWith(fAno)));
+  $('#tabela-gado tbody').innerHTML = visiveis.length ? visiveis.map(g => `
     <tr><td>${fmtData(g.data)}</td><td>${TAGS[g.tipo]}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
     <td>${g.quantidade}</td><td>${g.peso_medio_arrobas ? Number(g.peso_medio_arrobas).toFixed(1) : '—'}</td>
     <td>${esc(g.parceiro || '—')}</td>
     <td class="valor-${g.valor > 0 ? (g.tipo === 'venda' ? 'rec' : 'des') : ''}">${g.valor > 0 ? BRL(g.valor) : '—'}</td>
     <td><button class="btn btn-perigo" data-acao="excluirMovGado" data-id="${g.id}">Excluir</button></td></tr>`).join('')
-    : '<tr><td colspan="8">Nenhum movimento registrado. Comece registrando o rebanho atual como uma entrada.</td></tr>';
+    : '<tr><td colspan="8">Nenhum movimento encontrado com esses filtros.</td></tr>';
 }
+
+$('#filtro-tipo-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
+$('#filtro-ano-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
 
 /* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
 async function carregarContasPagar() {
@@ -616,6 +641,7 @@ async function carregarContasPagar() {
       <div class="linha-item">
         <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}
           <small>${c.parcelas}× de ${BRL(c.valor_total / c.parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
+      <div class="progresso-parcelas" title="${c.parcelas - c.parcelas.filter?.length ?? 0} de ${c.parcelas} pagas"><div class="progresso-fill" style="width:${Math.round(c.pago / c.valor_total * 100)}%"></div></div>
         <button class="btn btn-perigo" data-acao="excluirContaPagar" data-id="${c.id}">Excluir</button>
       </div>
       <div class="parcelas-grid">
@@ -790,7 +816,8 @@ document.addEventListener('click', event => {
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
     realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
-    estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar };
+    estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
+    duplicarTrans: window.duplicarTrans };
   const action = actions[button.dataset.acao] || actions2[button.dataset.acao];
   if (action) Promise.resolve(action(Number(button.dataset.id))).catch(e => toast(e.message, true));
 });
