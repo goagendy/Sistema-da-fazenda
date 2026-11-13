@@ -13,34 +13,50 @@ router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(4
 
 const EVENTOS = ['colheita', 'producao', 'uso', 'perda'];
 
-// GET /api/silagem — lista registros + resumo (estoque atual = produções - usos - perdas)
+// GET /api/silagem — lista registros + resumo premium:
+// estoque em toneladas/kg, sacos produzidos/usados e custo por tonelada
 router.get('/', async (req, res) => {
   const uid = req.usuario.id;
   const { rows } = await pool.query(
     `SELECT s.*, l.nome AS local_nome FROM silagem s
      LEFT JOIN locais_rebanho l ON l.id = s.local_id
      WHERE s.usuario_id=$1 ORDER BY s.data DESC, s.id DESC`, [uid]);
-  const resumo = { produzido: 0, usado: 0, perdido: 0, estoque: 0, custo_total: 0 };
+  const resumo = {
+    produzido_t: 0, usado_t: 0, perdido_t: 0, estoque_t: 0, estoque_kg: 0,
+    sacos_produzidos: 0, sacos_usados: 0, sacos_estoque: 0, custo_total: 0, custo_por_tonelada: null
+  };
   for (const r of rows) {
-    const q = Number(r.quantidade_toneladas);
-    if (r.evento === 'colheita' || r.evento === 'producao') { resumo.produzido += q; resumo.custo_total += Number(r.custo); }
-    else if (r.evento === 'uso') resumo.usado += q;
-    else resumo.perdido += q;
+    const t = Number(r.quantidade_toneladas);
+    const sacos = r.sacos || 0;
+    if (r.evento === 'colheita' || r.evento === 'producao') {
+      resumo.produzido_t += t; resumo.custo_total += Number(r.custo); resumo.sacos_produzidos += sacos;
+    } else if (r.evento === 'uso') { resumo.usado_t += t; resumo.sacos_usados += sacos; }
+    else { resumo.perdido_t += t; }
   }
-  resumo.estoque = resumo.produzido - resumo.usado - resumo.perdido;
+  resumo.estoque_t = resumo.produzido_t - resumo.usado_t - resumo.perdido_t;
+  resumo.estoque_kg = Math.round(resumo.estoque_t * 1000);
+  resumo.sacos_estoque = resumo.sacos_produzidos - resumo.sacos_usados;
+  resumo.custo_por_tonelada = resumo.produzido_t > 0 ? resumo.custo_total / resumo.produzido_t : null;
   res.json({ registros: rows, resumo });
 });
 
 // POST /api/silagem
+// Entrada em toneladas OU em sacos (sacos × kg_por_saco → toneladas automaticamente)
 router.post('/', async (req, res) => {
   const b = req.body || {};
   const custo = Number(b.custo) || 0;
+  const sacos = v.integer(b.sacos, 1) ? Number(b.sacos) : null;
+  const kgPorSaco = b.kg_por_saco !== undefined && b.kg_por_saco !== '' ? Number(b.kg_por_saco) : null;
+  let toneladas = null;
+  if (b.quantidade_toneladas !== undefined && b.quantidade_toneladas !== '') toneladas = Number(b.quantidade_toneladas);
+  if (sacos && kgPorSaco) toneladas = (sacos * kgPorSaco) / 1000;
   if (!EVENTOS.includes(b.evento) || !v.text(b.tipo, 60) ||
-    !(Number(b.quantidade_toneladas) > 0) || !v.money(Number(b.quantidade_toneladas), true) ||
-    !v.date(b.data) || (custo > 0 && !v.money(custo)) ||
+    !(toneladas > 0) || !v.money(toneladas, true) ||
+    (kgPorSaco !== null && !(kgPorSaco > 0 && kgPorSaco <= 5000)) ||
+    (custo > 0 && !v.money(custo)) ||
     (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)) ||
     (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)))
-    return res.status(400).json({ erro: 'Dados de silagem inválidos.' });
+    return res.status(400).json({ erro: 'Dados de silagem inválidos. Informe toneladas ou sacos com kg por saco.' });
   let localId = null;
   if (b.local_id) {
     const { rows } = await pool.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
@@ -48,9 +64,9 @@ router.post('/', async (req, res) => {
     localId = rows[0].id;
   }
   const { rows: [m] } = await pool.query(
-    `INSERT INTO silagem (usuario_id, local_id, tipo, evento, quantidade_toneladas, custo, data, observacoes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [req.usuario.id, localId, b.tipo.trim(), b.evento, Number(b.quantidade_toneladas), custo, b.data, b.observacoes || null]);
+    `INSERT INTO silagem (usuario_id, local_id, tipo, evento, quantidade_toneladas, sacos, kg_por_saco, custo, data, observacoes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [req.usuario.id, localId, b.tipo.trim(), b.evento, toneladas, sacos, kgPorSaco, custo, b.data, b.observacoes || null]);
   res.status(201).json(m);
 });
 

@@ -405,6 +405,27 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 /* Timestamp de atualização no dashboard */
 .atualizado-em { font-size: 0.78rem; color: #8a9a8d; margin-top: 8px; text-align: right; }
 
+/* ===================== PREMIUM: POLIMENTO GERAL ===================== */
+/* Cards de resumo: barra colorida viva no topo e número com gradiente */
+.card-resumo { border-top: 3px solid transparent; }
+.card-resumo { border-left-width: 0; border-left: none; border-radius: var(--raio); }
+.card-resumo { box-shadow: 0 3px 14px rgba(27,67,50,.08); }
+.card-resumo { border-top-color: var(--verde); }
+.card-resumo.dourado { border-top-color: var(--dourado); }
+.card-resumo.vermelho { border-top-color: var(--vermelho); }
+.card-resumo.azul { border-top-color: #1565c0; }
+
+/* Tabelas: linhas zebradas discretas */
+.tabela-card tbody tr:nth-child(even) { background: rgba(46,125,50,.025); }
+
+/* Inputs com contorno mais elegante */
+dialog input, dialog select, dialog textarea, .barra-acoes input, .barra-acoes select {
+  border-radius: 10px;
+}
+
+/* Etiquetas com leve elevação */
+.tag { box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
 /* ===================== CHECKLIST ===================== */
 #lista-checklist h3 {
   color: var(--verde-escuro); font-size: .9rem; text-transform: uppercase; letter-spacing: .07em;
@@ -422,7 +443,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 
 /* ===================== SILAGEM ===================== */
 #pagina-silagem .card-resumo .valor { color: #5d4a00; }
-#pagina-silagem .card-resumo:not(.dourado):not(.vermelho):not(.azul) { border-left-color: #7cb342; }
+.campo-triplo { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.campo-dica { font-size: .78rem; color: #6b7d6f; }
+@media (max-width: 480px) { .campo-triplo { grid-template-columns: 1fr; } }
 
 /* Hero das páginas: faixa decorativa pequena no topo de cada página */
 .pagina > .barra-acoes:first-child { margin-top: 2px; }

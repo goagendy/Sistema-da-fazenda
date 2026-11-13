@@ -146,6 +146,9 @@ CREATE TABLE IF NOT EXISTS silagem (
   tipo VARCHAR(60) NOT NULL,
   evento VARCHAR(20) NOT NULL CHECK (evento IN ('colheita','producao','uso','perda')),
   quantidade_toneladas NUMERIC(12,2) NOT NULL CHECK (quantidade_toneladas > 0),
+  sacos INTEGER,
+  kg_por_saco NUMERIC(10,2),
+  peso_kg NUMERIC(12,2),
   custo NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (custo >= 0),
   data DATE NOT NULL,
   observacoes TEXT,
@@ -176,11 +179,19 @@ SELECT g.usuario_id, g.transacao_id, 'venda', g.descricao, g.quantidade,
   WHERE NOT EXISTS (SELECT 1 FROM mov_gado m WHERE m.usuario_id = g.usuario_id AND m.transacao_id = g.transacao_id);
 `;
 
+// Migração da silagem: colunas de sacos/peso em bancos existentes (idempotente)
+const MIGRACAO_SILAGEM = `
+ALTER TABLE silagem ADD COLUMN IF NOT EXISTS sacos INTEGER;
+ALTER TABLE silagem ADD COLUMN IF NOT EXISTS kg_por_saco NUMERIC(10,2);
+ALTER TABLE silagem ADD COLUMN IF NOT EXISTS peso_kg NUMERIC(12,2);
+`;
+
 async function init() {
   const client = await pool.connect();
   try {
     await client.query(SCHEMA);
     await client.query(MIGRACAO_GADO);
+    await client.query(MIGRACAO_SILAGEM);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();

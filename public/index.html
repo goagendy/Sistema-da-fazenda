@@ -209,7 +209,7 @@
         </div>
         <div class="card tabela-card">
           <table id="tabela-silagem">
-            <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th><th>Local</th><th>Toneladas</th><th>Custo (R$)</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th><th>Local</th><th>Sacos</th><th>Peso</th><th>Equivalente</th><th>Custo (R$)</th><th>Ações</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -406,10 +406,12 @@
         </label>
         <label>Tipo (milho, sorgo, capim...)<input type="text" id="sil-tipo" required maxlength="60"></label>
       </div>
-      <div class="campo-duplo">
-        <label>Toneladas<input type="number" id="sil-qtd" min="0.01" step="0.01" required></label>
-        <label>Custo (R$, opcional)<input type="number" id="sil-custo" min="0" step="0.01"></label>
+      <div class="campo-triplo">
+        <label>Sacos<input type="number" id="sil-sacos" min="1" step="1" placeholder="ex.: 200"></label>
+        <label>Kg por saco<input type="number" id="sil-kg" min="0.1" step="0.1" placeholder="ex.: 40"></label>
+        <label>Ou toneladas<input type="number" id="sil-qtd" min="0.01" step="0.01" placeholder="ex.: 8"></label>
       </div>
+      <p class="campo-dica" id="sil-conversao">Preencha sacos + kg/saco (a tonelada é calculada sozinha) ou informe toneladas direto.</p>
       <div class="campo-duplo">
         <label>Data<input type="date" id="sil-data" required></label>
         <label>Local
@@ -417,6 +419,9 @@
         </label>
       </div>
       <label>Observações<textarea id="sil-obs" rows="2"></textarea></label>
+      <div class="campo-duplo">
+        <label>Custo (R$, opcional)<input type="number" id="sil-custo" min="0" step="0.01"></label>
+      </div>
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-silagem">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>

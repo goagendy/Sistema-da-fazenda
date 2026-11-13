@@ -712,22 +712,40 @@ const SIL_TAGS = { colheita: '<span class="tag pago">colheita</span>', producao:
 async function carregarSilagem() {
   const d = await api('/silagem');
   const r = d.resumo;
+  const fmtT = v => `${v.toFixed(2).replace('.', ',')} t`;
   $('#silagem-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${r.estoque.toFixed(1)} t</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">➕ Total produzido</div><div class="valor">${r.produzido.toFixed(1)} t</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">🐄 Total usado</div><div class="valor">${r.usado.toFixed(1)} t</div></div>
-    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas</div><div class="valor">${r.perdido.toFixed(1)} t</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}</div></div>`;
-  $('#tabela-silagem tbody').innerHTML = d.registros.length ? d.registros.map(s => `
+    <div class="card card-resumo"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${fmtT(r.estoque_t)}</div><div class="detalhe">${r.estoque_kg.toLocaleString('pt-BR')} kg</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">📦 Sacos em estoque</div><div class="valor">${r.sacos_estoque.toLocaleString('pt-BR')}</div><div class="detalhe">${r.sacos_produzidos.toLocaleString('pt-BR')} produzidos · ${r.sacos_usados.toLocaleString('pt-BR')} usados</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">🐄 Total produzido</div><div class="valor">${fmtT(r.produzido_t)}</div><div class="detalhe">Usado: ${fmtT(r.usado_t)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas & custo</div><div class="valor">${fmtT(r.perdido_t)}</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}${r.custo_por_tonelada ? ` · ${BRL(r.custo_por_tonelada)}/t` : ''}</div></div>`;
+  $('#tabela-silagem tbody').innerHTML = d.registros.length ? d.registros.map(s => {
+    const kg = s.peso_kg != null ? Number(s.peso_kg) : (s.sacos && s.kg_por_saco ? s.sacos * s.kg_por_saco : null);
+    return `
     <tr><td>${fmtData(s.data)}</td><td>${SIL_TAGS[s.evento]}</td><td><strong>${esc(s.tipo)}</strong>${s.observacoes ? `<small><br>${esc(s.observacoes)}</small>` : ''}</td>
-    <td>${esc(s.local_nome || '—')}</td><td>${Number(s.quantidade_toneladas).toFixed(2)} t</td>
+    <td>${esc(s.local_nome || '—')}</td>
+    <td>${s.sacos ? Number(s.sacos).toLocaleString('pt-BR') + (s.kg_por_saco ? ` × ${Number(s.kg_por_saco)} kg` : '') : '—'}</td>
+    <td>${kg ? `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '—'}</td>
+    <td>${Number(s.quantidade_toneladas).toFixed(2).replace('.', ',')} t</td>
     <td class="valor-des">${Number(s.custo) > 0 ? BRL(s.custo) : '—'}</td>
-    <td><button class="btn btn-perigo" data-acao="excluirSilagem" data-id="${s.id}">Excluir</button></td></tr>`).join('')
-    : '<tr><td colspan="7">Nenhum registro de silagem. Clique em “+ Registrar silagem”.</td></tr>';
+    <td><button class="btn btn-perigo" data-acao="excluirSilagem" data-id="${s.id}">Excluir</button></td></tr>`;
+  }).join('')
+    : '<tr><td colspan="9">Nenhum registro de silagem. Clique em “+ Registrar silagem”.</td></tr>';
 }
+
+// conversão ao vivo: sacos × kg/saco → toneladas
+function silAtualizarConversao() {
+  const sacos = Number($('#sil-sacos').value), kg = Number($('#sil-kg').value);
+  const el = $('#sil-conversao');
+  if (sacos > 0 && kg > 0) el.innerHTML = `✅ <strong>${sacos} sacos × ${kg} kg = <span class="valor-rec">${((sacos * kg) / 1000).toFixed(2).replace('.', ',')} toneladas</span></strong> (calculado automaticamente)`;
+  else el.textContent = 'Preencha sacos + kg/saco (a tonelada é calculada sozinha) ou informe toneladas direto.';
+}
+$('#sil-sacos').addEventListener('input', silAtualizarConversao);
+$('#sil-kg').addEventListener('input', silAtualizarConversao);
 
 $('#btn-nova-silagem').addEventListener('click', () => {
   $('#form-silagem').reset();
   $('#sil-data').value = new Date().toISOString().slice(0, 10);
+  silAtualizarConversao();
   $('#modal-silagem').showModal();
 });
 $('#btn-cancelar-silagem').addEventListener('click', () => $('#modal-silagem').close());
@@ -735,7 +753,9 @@ $('#form-silagem').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await api('/silagem', { method: 'POST', body: {
-      evento: $('#sil-evento').value, tipo: $('#sil-tipo').value, quantidade_toneladas: $('#sil-qtd').value,
+      evento: $('#sil-evento').value, tipo: $('#sil-tipo').value,
+      sacos: $('#sil-sacos').value || null, kg_por_saco: $('#sil-kg').value || null,
+      quantidade_toneladas: $('#sil-qtd').value || null,
       custo: $('#sil-custo').value || 0, data: $('#sil-data').value, local_id: $('#sil-local').value || null,
       observacoes: $('#sil-obs').value || null
     } });
