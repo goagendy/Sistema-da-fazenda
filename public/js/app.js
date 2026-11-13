@@ -667,14 +667,27 @@ async function carregarContas(modo) {
     <tr><td>${fmtData(c.vencimento || c.data)}</td><td><strong>${esc(c.descricao)}</strong></td>
     <td>${esc(c.categoria_nome || '—')}</td>
     <td><span class="tag ${c.atrasada ? 'atrasada' : 'pendente'}">${c.atrasada ? 'atrasada' : 'pendente'}</span></td>
-    <td class="valor-${pagar ? 'des' : 'rec'}">${BRL(c.valor)}</td>
-    <td><button class="btn btn-primario" style="padding:6px 12px" data-acao="baixarConta" data-id="${c.id}">Marcar pago</button></td></tr>`).join('')
+    <td class="valor-rec">${BRL(c.valor)}</td>
+    <td><button class="btn btn-primario" style="padding:6px 12px" data-acao="baixarConta" data-id="${c.id}">Marcar recebido</button></td></tr>`).join('')
     || '<tr><td colspan="6" style="text-align:center;color:#6b7d6f">Nenhuma conta pendente. 🎉</td></tr>';
+}
+
+// Abre o modal de transação pré-configurado para registrar uma conta a receber
+$('#btn-nova-conta-receber').addEventListener('click', () => {
+  abrirModalPreConfigurado('receita', 'Nova conta a receber');
+});
+
+function abrirModalPreConfigurado(tipo, titulo) {
+  abrirModal(null);
+  $('#modal-titulo').textContent = titulo;
+  $('#tr-tipo').value = tipo;
+  $('#tr-status').value = 'pendente';
+  sincronizarCategorias();
 }
 window.baixarConta = async id => {
   try {
     await api('/transacoes/' + id + '/pagar', { method: 'PATCH' });
-    toast('Conta baixada!'); await carregarContas();
+    toast('Conta recebida! Valor lançado nos relatórios.'); await carregarContas();
   } catch (e) { toast(e.message, true); }
 };
 

@@ -226,6 +226,9 @@
           <div id="lista-contas-pagar"></div>
         </div>
         <div id="painel-contas-receber">
+          <div class="barra-acoes">
+            <button class="btn btn-primario" id="btn-nova-conta-receber">+ Adicionar conta a receber</button>
+          </div>
           <div class="card tabela-card"><table id="tabela-contas"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th>Situação</th><th>Valor</th><th>Ações</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
@@ -245,6 +248,7 @@
   <dialog id="modal-trans">
     <form id="form-trans" method="dialog">
       <h3 id="modal-titulo">Nova transação</h3>
+      <input type="hidden" id="tr-contexto" value="">
       <div class="campo-duplo">
         <label>Tipo
           <select id="tr-tipo"><option value="receita">Receita</option><option value="despesa">Despesa</option></select>

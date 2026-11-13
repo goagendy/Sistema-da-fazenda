@@ -283,3 +283,43 @@ dialog { margin: auto; max-height: 90vh; overflow-y: auto; }
 .armaz-info span:last-child { font-size: 0.85rem; color: #6b7d6f; }
 .armaz-tabelas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .armaz-tabelas .pill-cat { font-size: 0.75rem; padding: 3px 10px; }
+
+/* ===================== REFINAMENTOS GERAIS (sem custo de armazenamento) ===================== */
+/* Linhas das tabelas: destaque suave ao passar o mouse */
+.tabela-card tbody tr { transition: background 0.15s ease; }
+.tabela-card tbody tr:hover { background: #f2f6ee; }
+
+/* Tabelas: coluna numérica alinhada e largura confortável */
+.tabela-card td, .tabela-card th { white-space: nowrap; }
+.tabela-card td:nth-last-child(3), .tabela-card td:nth-last-child(2) { font-variant-numeric: tabular-nums; }
+
+/* Cards: micro-feedback ao passar o mouse */
+.card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.card:hover { box-shadow: 0 4px 16px rgba(27, 67, 50, 0.16); }
+
+/* Botões: resposta tátil */
+.btn { transition: transform 0.1s ease, filter 0.15s ease; }
+.btn:active { transform: scale(0.97); }
+.btn-primario:hover { filter: brightness(1.1); }
+
+/* Foco acessível em inputs e selects */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--verde-claro); outline-offset: 1px;
+}
+
+/* Scrollbar discreta combina com o tema */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #c9d4c5; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #aebfaa; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Toast de sucesso com ícone-check visual */
+.toast:not(.erro)::before { content: '✅ '; }
+.toast.erro::before { content: '⚠️ '; }
+
+/* Impressão: relatórios limpos em papel */
+@media print {
+  .sidebar, .topo, .barra-acoes, .gerenciamento-dados, #card-armazenamento, #toast { display: none !important; }
+  .pagina { display: block !important; }
+  body { background: #fff; }
+}
