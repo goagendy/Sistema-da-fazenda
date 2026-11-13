@@ -12,6 +12,7 @@ for (const method of ['get', 'post', 'delete']) {
 router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 
 const TIPOS = ['entrada', 'venda', 'saida'];
+const LOCAIS_TIPOS = ['fazenda', 'curral', 'piquete', 'outro'];
 const FORMAS = ['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'];
 
 async function categoriaGado(client) {
@@ -30,19 +31,27 @@ async function categoriaCompraGado(client) {
 // GET /api/gado — rebanho consolidado + movimentações (todas; o frontend filtra por ano)
 router.get('/', async (req, res) => {
   const uid = req.usuario.id;
-  const { rows: movs } = await pool.query(
-    `SELECT m.*, (t.id IS NOT NULL) AS tem_transacao
-     FROM mov_gado m LEFT JOIN transacoes t ON t.id = m.transacao_id
-     WHERE m.usuario_id=$1 ORDER BY m.data DESC, m.id DESC`, [uid]);
+  const [{ rows: movs }, { rows: locais }] = await Promise.all([
+    pool.query(
+      `SELECT m.*, (t.id IS NOT NULL) AS tem_transacao, l.nome AS local_nome
+       FROM mov_gado m LEFT JOIN transacoes t ON t.id = m.transacao_id
+       LEFT JOIN locais_rebanho l ON l.id = m.local_id
+       WHERE m.usuario_id=$1 ORDER BY m.data DESC, m.id DESC`, [uid]),
+    pool.query('SELECT * FROM locais_rebanho WHERE usuario_id=$1 ORDER BY nome', [uid])
+  ]);
   const rebanho = { cabecas: 0, entradas: 0, saidas: 0, vendas_qtd: 0, vendas_valor: 0, compras_valor: 0 };
+  const porLocal = new Map();
+  for (const l of locais) porLocal.set(l.id, { id: l.id, nome: l.nome, tipo: l.tipo, cabecas: 0 });
   for (const m of movs) {
+    const sinal = m.tipo === 'entrada' ? 1 : -1;
     if (m.tipo === 'entrada') { rebanho.cabecas += m.quantidade; rebanho.entradas += m.quantidade; }
     else {
       rebanho.cabecas -= m.quantidade; rebanho.saidas += m.quantidade;
       if (m.tipo === 'venda') { rebanho.vendas_qtd += m.quantidade; rebanho.vendas_valor += Number(m.valor); }
     }
+    if (m.local_id && porLocal.has(m.local_id)) porLocal.get(m.local_id).cabecas += sinal * m.quantidade;
   }
-  res.json({ movimentos: movs, rebanho });
+  res.json({ movimentos: movs, locais, rebanho, por_local: [...porLocal.values()] });
 });
 
 // POST /api/gado — registra movimento de rebanho
@@ -56,7 +65,8 @@ router.post('/', async (req, res) => {
     (valor > 0 && !v.money(valor)) ||
     (b.parceiro != null && b.parceiro !== '' && !v.text(b.parceiro, 120)) ||
     (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ||
-    (b.forma_pagamento && !FORMAS.includes(b.forma_pagamento)))
+    (b.forma_pagamento && !FORMAS.includes(b.forma_pagamento)) ||
+    (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)))
     return res.status(400).json({ erro: 'Dados do movimento inválidos.' });
   if (b.tipo === 'venda' && !(valor > 0)) return res.status(400).json({ erro: 'Informe o valor recebido na venda.' });
   const client = await pool.connect();
@@ -78,16 +88,44 @@ router.post('/', async (req, res) => {
         [req.usuario.id, catId, `${b.descricao.trim()} (compra de gado)`, valor, b.data, b.forma_pagamento || 'dinheiro', b.observacoes || null]);
       transacaoId = t.id;
     }
-    const { rows: [m] } = await client.query(
-      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    let localId = null;
+  if (b.local_id) {
+    const { rows: [l] } = await client.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
+    if (!l) { await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Local inválido.' }); }
+    localId = l.id;
+  }
+  const { rows: [m] } = await client.query(
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [req.usuario.id, transacaoId, b.tipo, b.descricao.trim(), Number(b.quantidade),
       b.peso_medio_arrobas ? Number(b.peso_medio_arrobas) : null,
-      valor, b.parceiro || null, b.data, b.observacoes || null]);
+      valor, b.parceiro || null, b.data, b.observacoes || null, localId]);
     await client.query('COMMIT');
     res.status(201).json(m);
   } catch (e) { await client.query('ROLLBACK'); throw e; }
   finally { client.release(); }
+});
+
+// ---------- Locais (fazendas/currais) ----------
+router.post('/locais', async (req, res) => {
+  const b = req.body || {};
+  if (!v.text(b.nome, 120)) return res.status(400).json({ erro: 'Nome do local inválido.' });
+  const tipo = LOCAIS_TIPOS.includes(b.tipo) ? b.tipo : 'fazenda';
+  try {
+    const { rows } = await pool.query(
+      'INSERT INTO locais_rebanho (usuario_id, nome, tipo) VALUES ($1,$2,$3) RETURNING *',
+      [req.usuario.id, b.nome.trim(), tipo]);
+    res.status(201).json(rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(400).json({ erro: 'Já existe um local com esse nome.' });
+    throw e;
+  }
+});
+
+router.delete('/locais/:id', async (req, res) => {
+  const { rowCount } = await pool.query('DELETE FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
+  if (!rowCount) return res.status(404).json({ erro: 'Local não encontrado.' });
+  res.json({ ok: true });
 });
 
 // DELETE /api/gado/:id — remove o movimento e a transação financeira vinculada (se houver)

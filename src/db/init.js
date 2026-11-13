@@ -129,6 +129,40 @@ CREATE TABLE IF NOT EXISTS mov_gado (
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_movgado_usuario_data ON mov_gado(usuario_id, data);
+
+CREATE TABLE IF NOT EXISTS locais_rebanho (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  nome VARCHAR(120) NOT NULL,
+  tipo VARCHAR(20) NOT NULL DEFAULT 'fazenda' CHECK (tipo IN ('fazenda','curral','piquete','outro')),
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (usuario_id, nome)
+);
+
+CREATE TABLE IF NOT EXISTS silagem (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  local_id INTEGER REFERENCES locais_rebanho(id) ON DELETE SET NULL,
+  tipo VARCHAR(60) NOT NULL,
+  evento VARCHAR(20) NOT NULL CHECK (evento IN ('colheita','producao','uso','perda')),
+  quantidade_toneladas NUMERIC(12,2) NOT NULL CHECK (quantidade_toneladas > 0),
+  custo NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (custo >= 0),
+  data DATE NOT NULL,
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_silagem_usuario_data ON silagem(usuario_id, data);
+
+CREATE TABLE IF NOT EXISTS checklist (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  titulo VARCHAR(200) NOT NULL,
+  feito BOOLEAN NOT NULL DEFAULT false,
+  feito_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expira_em TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_checklist_usuario ON checklist(usuario_id);
 `;
 
 // Migração leve: leva vendas antigas de vendas_gado para o modelo unificado (idempotente)
@@ -156,4 +190,9 @@ if (require.main === module) {
   init().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { init };
+// Limpa itens de checklist concluídos há mais de 1 dia (mantém o banco enxuto)
+async function limparChecklistExpirado() {
+  await pool.query("DELETE FROM checklist WHERE feito = true AND feito_em < now() - interval '1 day'");
+}
+
+module.exports = { init, limparChecklistExpirado };

@@ -61,7 +61,7 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
+const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
@@ -79,7 +79,7 @@ $('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remov
 function carregarPagina(pag) {
   ({
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
-    planejamento: carregarPlanejamento, gado: carregarGado, contas: carregarContas, resultados: carregarResultados
+    planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
   }[pag] || (() => Promise.resolve()))().catch(e => toast(e.message, true));
   if (pag === 'relatorios') carregarArmazenamento();
 }
@@ -581,6 +581,22 @@ $('#btn-venda-gado').addEventListener('click', () => abrirMovGado('venda'));
 $('#btn-saida-gado').addEventListener('click', () => abrirMovGado('saida'));
 $('#btn-cancelar-gado').addEventListener('click', () => $('#modal-gado').close());
 
+// ---------- Locais (fazendas/currais) ----------
+$('#btn-novo-local').addEventListener('click', () => { $('#form-local').reset(); $('#modal-local').showModal(); });
+$('#btn-cancelar-local').addEventListener('click', () => $('#modal-local').close());
+$('#form-local').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/gado/locais', { method: 'POST', body: { nome: $('#local-nome').value, tipo: $('#local-tipo').value } });
+    $('#modal-local').close(); toast('Local cadastrado!'); carregarGado();
+  } catch (err) { toast(err.message, true); }
+});
+window.excluirLocal = async id => {
+  if (!confirm('Excluir este local? Os movimentos permanecem, mas ficam sem local.')) return;
+  try { await api('/gado/locais/' + id, { method: 'DELETE' }); toast('Local excluído.'); carregarGado(); }
+  catch (err) { toast(err.message, true); }
+};
+
 $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
   try {
@@ -588,7 +604,8 @@ $('#form-gado').addEventListener('submit', async e => {
       tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value,
       peso_medio_arrobas: $('#gado-peso').value || null, valor: $('#gado-valor').value || 0,
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
-      forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null
+      forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
+      local_id: $('#gado-local').value || null
     } });
     $('#modal-gado').close();
     toast({ entrada: 'Entrada registrada!', venda: 'Venda registrada! Receita lançada nos relatórios.', saida: 'Saída registrada.' }[tipoMovGado]);
@@ -607,11 +624,22 @@ async function carregarGado() {
   const r = d.rebanho;
   window._rebanhoCache = r.cabecas; window._rebanhoReceita = r.vendas_valor; // mantém o dashboard sincronizado
   window._movGadoCache = d.movimentos; // alimenta o relatório sem nova consulta
+  window._locaisCache = d.locais || [];
   $('#gado-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas} cabeças</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${r.entradas}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">➖ Saídas (total)</div><div class="valor">${r.saidas}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(r.vendas_valor)}</div></div>`;
+  // lista de fazendas/currais com quantidade de cabeças
+  const pl = d.por_local || [];
+  $('#lista-locais-rebanho').innerHTML = pl.length ? pl.map(l => `
+    <div class="linha-item"><div class="info"><strong>${esc(l.nome)}</strong><small> · ${l.tipo}</small></div>
+      <div class="acoes-linha"><span class="tag ${l.cabecas > 0 ? 'pago' : 'cancelado'}">${l.cabecas} cabeças</span>
+      <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir</button></div></div>`).join('')
+    : '<p>Nenhum local cadastrado. Clique em “📍 Novo local” para criar fazendas e currais.</p>';
+  // atualiza selects de local (modal gado + silagem)
+  const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
+  for (const sel of [$('#gado-local'), $('#sil-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
   const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
   // filtros do histórico (tipo e ano)
   const fTipo = $('#filtro-tipo-gado').value, fAno = $('#filtro-ano-gado').value;
@@ -624,9 +652,10 @@ async function carregarGado() {
     <tr><td>${fmtData(g.data)}</td><td>${TAGS[g.tipo]}</td><td><strong>${esc(g.descricao)}</strong>${g.observacoes ? `<small><br>${esc(g.observacoes)}</small>` : ''}</td>
     <td>${g.quantidade}</td><td>${g.peso_medio_arrobas ? Number(g.peso_medio_arrobas).toFixed(1) : '—'}</td>
     <td>${esc(g.parceiro || '—')}</td>
+    <td>${esc(g.local_nome || '—')}</td>
     <td class="valor-${g.valor > 0 ? (g.tipo === 'venda' ? 'rec' : 'des') : ''}">${g.valor > 0 ? BRL(g.valor) : '—'}</td>
     <td><button class="btn btn-perigo" data-acao="excluirMovGado" data-id="${g.id}">Excluir</button></td></tr>`).join('')
-    : '<tr><td colspan="8">Nenhum movimento encontrado com esses filtros.</td></tr>';
+    : '<tr><td colspan="9">Nenhum movimento encontrado com esses filtros.</td></tr>';
 }
 
 $('#filtro-tipo-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
@@ -674,6 +703,88 @@ function renderRelatorioGado() {
       plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.abs(c.raw)} cabeças` } } } }
   });
 }
+
+/* ===================== SILAGEM ===================== */
+const SIL_TAGS = { colheita: '<span class="tag pago">colheita</span>', producao: '<span class="tag pago">produção</span>', uso: '<span class="tag atrasada">uso</span>', perda: '<span class="tag cancelado">perda</span>' };
+
+async function carregarSilagem() {
+  const d = await api('/silagem');
+  const r = d.resumo;
+  $('#silagem-resumo').innerHTML = `
+    <div class="card card-resumo"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${r.estoque.toFixed(1)} t</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">➕ Total produzido</div><div class="valor">${r.produzido.toFixed(1)} t</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">🐄 Total usado</div><div class="valor">${r.usado.toFixed(1)} t</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas</div><div class="valor">${r.perdido.toFixed(1)} t</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}</div></div>`;
+  $('#tabela-silagem tbody').innerHTML = d.registros.length ? d.registros.map(s => `
+    <tr><td>${fmtData(s.data)}</td><td>${SIL_TAGS[s.evento]}</td><td><strong>${esc(s.tipo)}</strong>${s.observacoes ? `<small><br>${esc(s.observacoes)}</small>` : ''}</td>
+    <td>${esc(s.local_nome || '—')}</td><td>${Number(s.quantidade_toneladas).toFixed(2)} t</td>
+    <td class="valor-des">${Number(s.custo) > 0 ? BRL(s.custo) : '—'}</td>
+    <td><button class="btn btn-perigo" data-acao="excluirSilagem" data-id="${s.id}">Excluir</button></td></tr>`).join('')
+    : '<tr><td colspan="7">Nenhum registro de silagem. Clique em “+ Registrar silagem”.</td></tr>';
+}
+
+$('#btn-nova-silagem').addEventListener('click', () => {
+  $('#form-silagem').reset();
+  $('#sil-data').value = new Date().toISOString().slice(0, 10);
+  $('#modal-silagem').showModal();
+});
+$('#btn-cancelar-silagem').addEventListener('click', () => $('#modal-silagem').close());
+$('#form-silagem').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/silagem', { method: 'POST', body: {
+      evento: $('#sil-evento').value, tipo: $('#sil-tipo').value, quantidade_toneladas: $('#sil-qtd').value,
+      custo: $('#sil-custo').value || 0, data: $('#sil-data').value, local_id: $('#sil-local').value || null,
+      observacoes: $('#sil-obs').value || null
+    } });
+    $('#modal-silagem').close(); toast('Silagem registrada!'); carregarSilagem();
+  } catch (err) { toast(err.message, true); }
+});
+window.excluirSilagem = async id => {
+  if (!confirm('Excluir este registro de silagem?')) return;
+  try { await api('/silagem/' + id, { method: 'DELETE' }); toast('Registro excluído.'); carregarSilagem(); }
+  catch (err) { toast(err.message, true); }
+};
+
+/* ===================== CHECKLIST ===================== */
+async function carregarChecklist() {
+  const d = await api('/checklist');
+  const pendentes = d.itens.filter(i => !i.feito), feitos = d.itens.filter(i => i.feito);
+  const item = i => `
+    <div class="linha-item">
+      <div class="info"><strong style="${i.feito ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(i.titulo)}</strong>
+        ${i.feito ? `<small>✅ feito — apaga automaticamente ${new Date(i.expira_em).toLocaleString('pt-BR')}</small>` : ''}</div>
+      <div class="acoes-linha">
+        <button class="btn ${i.feito ? '' : 'btn-primario'}" data-acao="toggleCheck" data-id="${i.id}" data-feito="${i.feito ? 1 : 0}">${i.feito ? 'Reabrir' : '✅ Feito'}</button>
+        <button class="btn btn-perigo" data-acao="excluirCheck" data-id="${i.id}">🗑️</button>
+      </div>
+    </div>`;
+  $('#lista-checklist').innerHTML = `
+    <h3>📌 Pendentes (${pendentes.length})</h3>
+    ${pendentes.length ? pendentes.map(item).join('') : '<p>Nada pendente. 🎉</p>'}
+    <h3 style="margin-top:16px">🗂️ Arquivados — apagam sozinhos após 1 dia (${feitos.length})</h3>
+    ${feitos.length ? feitos.map(item).join('') : '<p>Nenhum item arquivado.</p>'}`;
+}
+
+$('#form-checklist').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { await api('/checklist', { method: 'POST', body: { titulo: $('#check-titulo').value } }); $('#check-titulo').value = ''; carregarChecklist(); }
+  catch (err) { toast(err.message, true); }
+});
+
+window.toggleCheck = async (id, el, jaFeito) => {
+  try { await api('/checklist/' + id, { method: 'PATCH', body: { feito: !jaFeito } }); carregarChecklist(); }
+  catch (err) { toast(err.message, true); }
+};
+window.excluirCheck = async id => {
+  try { await api('/checklist/' + id, { method: 'DELETE' }); toast('Item apagado.'); carregarChecklist(); }
+  catch (err) { toast(err.message, true); }
+};
+$('#btn-apagar-checklist').addEventListener('click', async () => {
+  if (!confirm('Apagar TODOS os dados do checklist? Esta ação esvazia a tabela no banco de dados.')) return;
+  try { const r = await api('/checklist', { method: 'DELETE' }); toast(`Checklist limpo: ${r.removidos} itens removidos.`); carregarChecklist(); }
+  catch (err) { toast(err.message, true); }
+});
 
 /* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
 async function carregarContasPagar() {
@@ -869,7 +980,10 @@ document.addEventListener('click', event => {
     realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
-    duplicarTrans: window.duplicarTrans };
+    duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
+    excluirSilagem: window.excluirSilagem, excluirCheck: window.excluirCheck };
+  if (button.dataset.acao === 'toggleCheck')
+    return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));
   const action = actions[button.dataset.acao] || actions2[button.dataset.acao];
   if (action) Promise.resolve(action(Number(button.dataset.id))).catch(e => toast(e.message, true));
 });

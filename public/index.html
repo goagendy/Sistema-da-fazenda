@@ -63,6 +63,8 @@
         <a href="#" data-pagina="relatorios">📈 Relatórios</a>
         <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
         <a href="#" data-pagina="gado">🐄 Gado & Rebanho</a>
+        <a href="#" data-pagina="silagem">🌾 Silagem</a>
+        <a href="#" data-pagina="checklist">✅ Checklist</a>
         <a href="#" data-pagina="contas">📅 Contas</a>
         <a href="#" data-pagina="resultados">🏆 Resultados</a>
       </nav>
@@ -199,6 +201,33 @@
         </div>
       </section>
 
+      <!-- SILAGEM -->
+      <section id="pagina-silagem" class="pagina">
+        <div class="cards" id="silagem-resumo"></div>
+        <div class="barra-acoes">
+          <button class="btn btn-primario" id="btn-nova-silagem">+ Registrar silagem</button>
+        </div>
+        <div class="card tabela-card">
+          <table id="tabela-silagem">
+            <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th><th>Local</th><th>Toneladas</th><th>Custo (R$)</th><th>Ações</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CHECKLIST -->
+      <section id="pagina-checklist" class="pagina">
+        <div class="barra-acoes">
+          <form id="form-checklist" class="form-linha" style="flex:1">
+            <input type="text" id="check-titulo" placeholder="Novo item do checklist..." maxlength="200" required style="flex:1">
+            <button type="submit" class="btn btn-primario">Adicionar</button>
+          </form>
+          <button class="btn btn-perigo" id="btn-apagar-checklist">🗑️ Apagar dados do checklist</button>
+        </div>
+        <p class="atualizado-em" style="margin:8px 4px">✅ Itens marcados como feitos ficam arquivados por 1 dia e depois são apagados automaticamente do banco de dados.</p>
+        <div class="card" id="lista-checklist"></div>
+      </section>
+
       <!-- GADO & REBANHO -->
       <section id="pagina-gado" class="pagina">
         <div class="sub-abas">
@@ -212,8 +241,10 @@
             <button class="btn btn-primario" id="btn-entrada-gado">➕ Entrada de gado</button>
             <button class="btn btn-dourado" id="btn-venda-gado">➖ Venda de gado</button>
             <button class="btn" id="btn-saida-gado">⚠️ Saída (morte/consumo)</button>
+            <button class="btn" id="btn-novo-local">📍 Novo local</button>
           </div>
-          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar.</p></div>
+          <div class="card" id="card-locais-rebanho"><h3>📍 Fazendas e currais</h3><div id="lista-locais-rebanho"></div></div>
+          <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar. Use os <strong>locais</strong> para saber quantas cabeças há em cada fazenda ou curral.</p></div>
         </div>
         <div id="aba-relatorio" class="aba">
           <div class="barra-acoes">
@@ -231,7 +262,7 @@
           </div>
           <div class="card tabela-card">
             <table id="tabela-gado">
-              <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Cabeças</th><th>Peso médio (@)</th><th>Parceiro</th><th>Valor (R$)</th><th>Ações</th></tr></thead>
+              <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Cabeças</th><th>Peso médio (@)</th><th>Parceiro</th><th>Local</th><th>Valor (R$)</th><th>Ações</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -323,7 +354,12 @@
         <label>Data<input type="date" id="gado-data" required></label>
       </div>
       <div class="campo-duplo">
-        <label id="lbl-gado-parceiro">Parceiro (comprador/vendedor)<input type="text" id="gado-parceiro" maxlength="120"></label>
+        <label>Parceiro (comprador/vendedor)<input type="text" id="gado-parceiro" maxlength="120"></label>
+        <label id="lbl-gado-local">Local (fazenda/curral)
+          <select id="gado-local"><option value="">— sem local —</option></select>
+        </label>
+      </div>
+      <div class="campo-duplo">
         <label id="lbl-gado-forma">Forma de pagamento
           <select id="gado-forma"><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="cartão">Cartão</option><option value="transferência">Transferência</option><option value="crediário">Crediário</option></select>
         </label>
@@ -356,6 +392,49 @@
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-conta">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar conta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal de silagem -->
+  <dialog id="modal-silagem">
+    <form id="form-silagem" method="dialog">
+      <h3>Registrar silagem</h3>
+      <div class="campo-duplo">
+        <label>Evento
+          <select id="sil-evento"><option value="colheita">Colheita (produção)</option><option value="producao">Produção de silagem</option><option value="uso">Uso (consumo)</option><option value="perda">Perda</option></select>
+        </label>
+        <label>Tipo (milho, sorgo, capim...)<input type="text" id="sil-tipo" required maxlength="60"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Toneladas<input type="number" id="sil-qtd" min="0.01" step="0.01" required></label>
+        <label>Custo (R$, opcional)<input type="number" id="sil-custo" min="0" step="0.01"></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Data<input type="date" id="sil-data" required></label>
+        <label>Local
+          <select id="sil-local"><option value="">— sem local —</option></select>
+        </label>
+      </div>
+      <label>Observações<textarea id="sil-obs" rows="2"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-silagem">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal de novo local -->
+  <dialog id="modal-local">
+    <form id="form-local" method="dialog">
+      <h3>Novo local do rebanho</h3>
+      <label>Nome<input type="text" id="local-nome" placeholder="Ex.: Fazenda Sede, Curral 2" required maxlength="120"></label>
+      <label>Tipo
+        <select id="local-tipo"><option value="fazenda">Fazenda</option><option value="curral">Curral</option><option value="piquete">Piquete</option><option value="outro">Outro</option></select>
+      </label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-local">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar local</button>
       </div>
     </form>
   </dialog>
