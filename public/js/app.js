@@ -4,6 +4,15 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const BRL = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const valorBR = v => {
+  const texto = String(v || '').trim().replace(/\s/g, '');
+  if (!texto) return 0;
+  // Aceita 130000, 130.000, 130000,50 e 130.000,50.
+  const normalizado = texto.includes(',')
+    ? texto.replace(/\./g, '').replace(',', '.')
+    : texto.replace(/\./g, '');
+  return Number(normalizado);
+};
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const fmtData = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
 
@@ -198,7 +207,13 @@ $('#btn-dashboard-trans').addEventListener('click', () => abrirModal(null));
 $('#btn-cancelar').addEventListener('click', () => $('#modal-trans').close());
 $('#form-trans').addEventListener('submit', salvarTransacao);
 ['busca-trans', 'filtro-tipo', 'filtro-status', 'filtro-cat-trans'].forEach(id =>
-  $('#' + id).addEventListener('input', () => { paginaTrans = 1; carregarTransacoes(); }));
+  $('#' + id).addEventListener('input', () => {
+    paginaTrans = 1;
+    if (id === 'busca-trans') {
+      clearTimeout(window._buscaTransTimer);
+      window._buscaTransTimer = setTimeout(() => carregarTransacoes().catch(e => toast(e.message, true)), 250);
+    } else carregarTransacoes().catch(e => toast(e.message, true));
+  }));
 
 async function preencherCategorias() {
   categorias = await api('/planejamento/categorias');
@@ -604,7 +619,7 @@ $('#form-gado').addEventListener('submit', async e => {
   try {
     await api('/gado', { method: 'POST', body: {
       tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value,
-      peso_medio_arrobas: $('#gado-peso').value || null, valor: $('#gado-valor').value || 0,
+      peso_medio_arrobas: $('#gado-peso').value || null, valor: valorBR($('#gado-valor').value),
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
       local_id: $('#gado-local').value || null
