@@ -203,6 +203,7 @@
         <div class="sub-abas">
           <button data-gado="rebanho" class="ativo">🐮 Rebanho</button>
           <button data-gado="historico">📜 Histórico</button>
+          <button data-gado="relatorio">📈 Relatório</button>
         </div>
         <div id="aba-rebanho" class="aba ativo">
           <div class="cards" id="gado-resumo"></div>
@@ -212,6 +213,15 @@
             <button class="btn" id="btn-saida-gado">⚠️ Saída (morte/consumo)</button>
           </div>
           <div class="card" id="card-rebanho-dica"><p>O rebanho atual é calculado pelas entradas menos as saídas. Registre a quantidade inicial de cabeças como uma <strong>entrada</strong> para começar.</p></div>
+        </div>
+        <div id="aba-relatorio" class="aba">
+          <div class="barra-acoes">
+            <select id="rel-gado-ano"></select>
+          </div>
+          <div class="cards" id="rel-gado-resumo"></div>
+          <div class="grade-graficos">
+            <div class="card grafico-card"><h3>Movimentação mensal (cabeças)</h3><canvas id="graf-gado-mensal"></canvas></div>
+          </div>
         </div>
         <div id="aba-historico" class="aba">
           <div class="barra-acoes">

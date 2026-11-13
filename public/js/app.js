@@ -551,6 +551,7 @@ $$('#pagina-gado [data-gado]').forEach(b => b.addEventListener('click', () => {
   $$('#pagina-gado [data-gado]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
   $$('#pagina-gado .aba').forEach(a => a.classList.remove('ativo'));
   $(`#aba-${b.dataset.gado}`).classList.add('ativo');
+  if (b.dataset.gado === 'relatorio') renderRelatorioGado();
 }));
 
 function abrirMovGado(tipo) {
@@ -600,6 +601,7 @@ async function carregarGado() {
   const d = await api('/gado');
   const r = d.rebanho;
   window._rebanhoCache = r.cabecas; window._rebanhoReceita = r.vendas_valor; // mantém o dashboard sincronizado
+  window._movGadoCache = d.movimentos; // alimenta o relatório sem nova consulta
   $('#gado-resumo').innerHTML = `
     <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas} cabeças</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${r.entradas}</div></div>
@@ -624,6 +626,49 @@ async function carregarGado() {
 
 $('#filtro-tipo-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
 $('#filtro-ano-gado').addEventListener('change', () => carregarGado().catch(e => toast(e.message, true)));
+
+// ---------- Relatório do rebanho: calculado no navegador com os dados já carregados ----------
+$('#rel-gado-ano').addEventListener('change', renderRelatorioGado);
+
+function renderRelatorioGado() {
+  const movs = window._movGadoCache || [];
+  const sel = $('#rel-gado-ano');
+  const anos = [...new Set(movs.map(m => m.data.slice(0, 4)))].sort().reverse();
+  if (sel.options.length !== anos.length + 1) sel.innerHTML = '<option value="">Todos os anos</option>' + anos.map(a => `<option value="${a}">${a}</option>`).join('');
+  const anoSel = sel.value;
+  const filtrados = movs.filter(m => !anoSel || m.data.startsWith(anoSel));
+  const resumo = { entradas: 0, entradas_valor: 0, vendas_qtd: 0, vendas_valor: 0, saidas: 0, media_peso: null };
+  const pesos = [];
+  const porMes = new Map();
+  for (const m of filtrados) {
+    const mes = m.data.slice(0, 7);
+    const linha = porMes.get(mes) || { entradas: 0, vendas: 0, saidas: 0 };
+    if (m.tipo === 'entrada') { resumo.entradas += m.quantidade; resumo.entradas_valor += Number(m.valor); linha.entradas += m.quantidade; if (m.peso_medio_arrobas) pesos.push(Number(m.peso_medio_arrobas)); }
+    else if (m.tipo === 'venda') { resumo.vendas_qtd += m.quantidade; resumo.vendas_valor += Number(m.valor); linha.vendas += m.quantidade; if (m.peso_medio_arrobas) pesos.push(Number(m.peso_medio_arrobas)); }
+    else { resumo.saidas += m.quantidade; linha.saidas += m.quantidade; }
+    porMes.set(mes, linha);
+  }
+  resumo.media_peso = pesos.length ? (pesos.reduce((a, b) => a + b, 0) / pesos.length).toFixed(1) : null;
+  $('#rel-gado-resumo').innerHTML = `
+    <div class="card card-resumo dourado"><div class="rotulo">➕ Cabeças que entraram</div><div class="valor">${resumo.entradas}</div><div class="detalhe">Investido: ${BRL(resumo.entradas_valor)}</div></div>
+    <div class="card card-resumo"><div class="rotulo">➖ Vendidas</div><div class="valor">${resumo.vendas_qtd}</div><div class="detalhe">Receita: ${BRL(resumo.vendas_valor)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Outras saídas</div><div class="valor">${resumo.saidas}</div><div class="detalhe">Mortes/consumo</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">⚖️ Peso médio</div><div class="valor">${resumo.media_peso ? resumo.media_peso + ' @' : '—'}</div><div class="detalhe">Das entradas e vendas</div></div>`;
+  // gráfico mensal: barras lado a lado (entradas positivas, saídas negativas)
+  const chaves = [...porMes.keys()].sort();
+  graficos.gadoMensal?.destroy();
+  graficos.gadoMensal = new Chart($('#graf-gado-mensal'), {
+    type: 'bar',
+    data: { labels: chaves.map(rotuloMes), datasets: [
+      { label: 'Entradas', data: chaves.map(k => porMes.get(k).entradas), backgroundColor: '#2e7d32', borderRadius: 4 },
+      { label: 'Vendas', data: chaves.map(k => -porMes.get(k).vendas), backgroundColor: '#c0392b', borderRadius: 4 },
+      { label: 'Saídas', data: chaves.map(k => -porMes.get(k).saidas), backgroundColor: '#f2b705', borderRadius: 4 }
+    ] },
+    options: { responsive: true, maintainAspectRatio: false,
+      scales: { y: { beginAtZero: true, ticks: { callback: v => Math.round(v) }, title: { display: true, text: 'Cabeças' } } },
+      plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.abs(c.raw)} cabeças` } } } }
+  });
+}
 
 /* ===================== CONTAS A PAGAR (PARCELADAS) ===================== */
 async function carregarContasPagar() {
