@@ -620,6 +620,10 @@ window.excluirLocal = async id => {
   catch (err) { toast(err.message, true); }
 };
 window.adicionarGadoLocal = id => abrirMovGado('entrada', { localId: id, semCompra: true });
+$('#lista-locais-rebanho').addEventListener('click', event => {
+  const button = event.target.closest('button[data-acao="adicionarGadoLocal"]');
+  if (button) window.adicionarGadoLocal(Number(button.dataset.id));
+});
 
 $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
@@ -672,8 +676,8 @@ async function carregarGado() {
         <div class="pasto-grama"></div>
       </div>
       <footer class="local-pasto-acoes">${cabecas < 0 ? '<span class="local-alerta">Saldo negativo · revise as movimentações</span>' : '<span class="local-legenda">Rebanho neste local</span>'}
-        <div class="local-botoes"><button class="btn btn-local-adicionar" data-acao="adicionarGadoLocal" data-id="${l.id}">+ Adicionar gado</button>
-        <button class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir</button></div></footer>
+        <div class="local-botoes"><button type="button" class="btn btn-local-adicionar" data-acao="adicionarGadoLocal" data-id="${l.id}">+ Adicionar gado</button>
+        <button type="button" class="btn btn-perigo" data-acao="excluirLocal" data-id="${l.id}">Excluir</button></div></footer>
     </article>`;
   }).join('')
     : '<p>Nenhum local cadastrado. Clique em “📍 Novo local” para criar fazendas e currais.</p>';
@@ -1040,7 +1044,7 @@ document.addEventListener('click', event => {
     realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
-    duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal, adicionarGadoLocal: window.adicionarGadoLocal,
+    duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
     excluirSilagem: window.excluirSilagem, excluirCheck: window.excluirCheck };
   if (button.dataset.acao === 'toggleCheck')
     return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));

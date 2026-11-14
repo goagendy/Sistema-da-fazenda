@@ -620,7 +620,7 @@ dialog h3 { border-bottom-color: #e8ede5; }
 .dashboard-notas { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: #758279; font-size: .8rem; }
 .dashboard-notas .atualizado-em { margin: 0; white-space: nowrap; }
 #cards-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.grade-graficos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grade-graficos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .grafico-card { height: 340px; }
 .grafico-card h3, #card-pendentes h3 { padding-bottom: 10px; border-bottom: 1px solid #edf0ea; }
 #card-pendentes { min-height: 340px; }
