@@ -667,6 +667,8 @@ dialog h3 { border-bottom-color: #e8ede5; }
   transition: transform .16s ease, box-shadow .16s ease;
 }
 .local-pasto:hover { transform: translateY(-2px); box-shadow: 0 9px 22px rgba(27,54,38,.11); }
+.local-pasto-abrir { cursor: pointer; }
+.local-pasto-abrir:focus-visible { outline: 3px solid #d5a63b; outline-offset: -3px; border-radius: 12px; }
 .local-pasto-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 16px 12px; }
 .local-identidade { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .local-identidade strong { overflow: hidden; color: #203d2d; text-overflow: ellipsis; white-space: nowrap; font-size: .98rem; }
@@ -697,9 +699,26 @@ dialog h3 { border-bottom-color: #e8ede5; }
 .local-pasto-acoes .btn { padding: 7px 9px; min-height: 34px; font-size: .73rem; white-space: nowrap; }
 .local-pasto-acoes .btn-local-adicionar { background: #e4f0e5; color: #24563a; border: 1px solid #cfe1d0; }
 .local-pasto-acoes .btn-local-adicionar:hover { background: #d4e8d7; }
+.modal-pasto { width: min(760px, 94vw); padding: 26px; }
+.modal-pasto-cabecalho { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.modal-pasto-cabecalho h3 { margin: 5px 0 2px; padding: 0; border: 0; font-size: 1.3rem; }
+.modal-pasto-cabecalho small { color: #758279; text-transform: capitalize; }
+.modal-pasto-selo { color: #99762d; font-size: .67rem; font-weight: 800; letter-spacing: .14em; }
+.modal-pasto-fechar { width: 38px; height: 38px; border: 1px solid #e1e7df; border-radius: 50%; background: #fff; color: #415449; cursor: pointer; font-size: 1.45rem; line-height: 1; }
+.modal-pasto-total { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 12px; color: #24563a; }
+.modal-pasto-total strong { font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.modal-pasto-total span { color: #758279; font-size: .82rem; }
+.pasto-cena-modal { height: 230px; border: 1px solid rgba(41,80,49,.08); border-radius: 12px; }
+.pasto-cena-modal .pasto-vacas { left: 28px; right: 28px; bottom: 30px; max-height: 170px; gap: 2px 8px; }
+.pasto-cena-modal .pasto-vacas svg { flex-basis: 64px; width: 64px; height: 50px; }
+.pasto-cena-modal .pasto-mais { font-size: .9rem; }
+.modal-pasto-acoes { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; }
+.modal-pasto-acoes p { color: #758279; font-size: .82rem; line-height: 1.5; }
 @media (max-width: 600px) {
   #card-locais-rebanho { padding: 15px; }
   #lista-locais-rebanho { grid-template-columns: 1fr; gap: 12px; }
+  .modal-pasto { padding: 18px; }
+  .modal-pasto-acoes { align-items: stretch; flex-direction: column; }
 }
 
 /* ===================== SILAGEM ===================== */

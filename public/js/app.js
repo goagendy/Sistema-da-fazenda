@@ -167,7 +167,10 @@ const rotuloMes = k => MESES[parseInt(k.slice(5)) - 1].slice(0, 3) + '/' + k.sli
 const opcoesGrafico = (escala = true) => ({
   responsive: true, maintainAspectRatio: false,
   plugins: { legend: { labels: { boxWidth: 14 } } },
-  scales: escala ? { y: { ticks: { callback: v => 'R$ ' + v.toLocaleString('pt-BR') } } } : {}
+  scales: escala ? {
+    x: { ticks: { autoSkip: true, maxTicksLimit: 6, minRotation: 0, maxRotation: 0, padding: 6, font: { size: 10 } } },
+    y: { ticks: { callback: v => 'R$ ' + v.toLocaleString('pt-BR') } }
+  } : {}
 });
 
 function grafLinha(serie) {
@@ -620,9 +623,22 @@ window.excluirLocal = async id => {
   catch (err) { toast(err.message, true); }
 };
 window.adicionarGadoLocal = id => abrirMovGado('entrada', { localId: id, semCompra: true });
-$('#lista-locais-rebanho').addEventListener('click', event => {
-  const button = event.target.closest('button[data-acao="adicionarGadoLocal"]');
-  if (button) window.adicionarGadoLocal(Number(button.dataset.id));
+function abrirModalLocalRebanho(card) {
+  const id = Number(card.dataset.localId);
+  const cabecas = Number(card.dataset.cabecas) || 0;
+  $('#modal-local-rebanho-titulo').textContent = card.querySelector('.local-identidade strong').textContent;
+  $('#modal-local-rebanho-tipo').textContent = card.querySelector('.local-identidade span').textContent;
+  $('#modal-local-rebanho-total').textContent = `${cabecas.toLocaleString('pt-BR')} ${cabecas === 1 ? 'cabeça' : 'cabeças'}`;
+  $('#modal-local-rebanho-cena').innerHTML = card.querySelector('.pasto-cena').innerHTML;
+  $('#btn-adicionar-gado-modal').dataset.localId = String(id);
+  try { $('#modal-local-rebanho').showModal(); }
+  catch (err) { toast(err.message || 'Não foi possível abrir este local.', true); }
+}
+$('#btn-fechar-modal-local-rebanho').addEventListener('click', () => $('#modal-local-rebanho').close());
+$('#btn-adicionar-gado-modal').addEventListener('click', () => {
+  const id = Number($('#btn-adicionar-gado-modal').dataset.localId);
+  $('#modal-local-rebanho').close();
+  window.adicionarGadoLocal(id);
 });
 
 $('#form-gado').addEventListener('submit', async e => {
@@ -666,14 +682,16 @@ async function carregarGado() {
     const visiveis = Math.min(Math.max(Math.trunc(cabecas), 0), 10);
     const restantes = Math.max(Math.trunc(cabecas) - visiveis, 0);
     return `
-    <article class="local-pasto">
-      <header class="local-pasto-cabecalho"><div class="local-identidade"><strong>${esc(l.nome)}</strong><span>${esc(l.tipo)}</span></div>
-        <div class="local-contagem"><b>${cabecas.toLocaleString('pt-BR')}</b><span>${cabecas === 1 ? 'cabeça' : 'cabeças'}</span></div>
-      </header>
-      <div class="pasto-cena" role="img" aria-label="${cabecas} ${cabecas === 1 ? 'cabeça' : 'cabeças'} em ${esc(l.nome)}">
-        <div class="pasto-sol"></div><div class="pasto-morro"></div><div class="pasto-cerca"></div>
-        ${visiveis ? `<div class="pasto-vacas">${vacaSvg.repeat(visiveis)}${restantes ? `<span class="pasto-mais">+${restantes}</span>` : ''}</div>` : '<span class="pasto-vazio">Pasto vazio</span>'}
-        <div class="pasto-grama"></div>
+    <article class="local-pasto" data-local-id="${l.id}" data-cabecas="${cabecas}">
+      <div class="local-pasto-abrir" role="button" tabindex="0" aria-label="Abrir ${esc(l.nome)}, ${cabecas} ${cabecas === 1 ? 'cabeça' : 'cabeças'}">
+        <header class="local-pasto-cabecalho"><div class="local-identidade"><strong>${esc(l.nome)}</strong><span>${esc(l.tipo)}</span></div>
+          <div class="local-contagem"><b>${cabecas.toLocaleString('pt-BR')}</b><span>${cabecas === 1 ? 'cabeça' : 'cabeças'}</span></div>
+        </header>
+        <div class="pasto-cena" role="img" aria-label="${cabecas} ${cabecas === 1 ? 'cabeça' : 'cabeças'} em ${esc(l.nome)}">
+          <div class="pasto-sol"></div><div class="pasto-morro"></div><div class="pasto-cerca"></div>
+          ${visiveis ? `<div class="pasto-vacas">${vacaSvg.repeat(visiveis)}${restantes ? `<span class="pasto-mais">+${restantes}</span>` : ''}</div>` : '<span class="pasto-vazio">Pasto vazio</span>'}
+          <div class="pasto-grama"></div>
+        </div>
       </div>
       <footer class="local-pasto-acoes">${cabecas < 0 ? '<span class="local-alerta">Saldo negativo · revise as movimentações</span>' : '<span class="local-legenda">Rebanho neste local</span>'}
         <div class="local-botoes"><button type="button" class="btn btn-local-adicionar" data-acao="adicionarGadoLocal" data-id="${l.id}">+ Adicionar gado</button>
@@ -681,6 +699,21 @@ async function carregarGado() {
     </article>`;
   }).join('')
     : '<p>Nenhum local cadastrado. Clique em “📍 Novo local” para criar fazendas e currais.</p>';
+  $$('#lista-locais-rebanho .local-pasto-abrir').forEach(area => {
+    const card = area.closest('.local-pasto');
+    card.addEventListener('click', event => {
+      if (!event.target.closest('button')) abrirModalLocalRebanho(card);
+    });
+    area.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); abrirModalLocalRebanho(card); }
+    });
+  });
+  $$('#lista-locais-rebanho [data-acao="adicionarGadoLocal"]').forEach(button => {
+    button.addEventListener('click', () => {
+      try { window.adicionarGadoLocal(Number(button.dataset.id)); }
+      catch (err) { toast(err.message || 'Não foi possível abrir o formulário.', true); }
+    });
+  });
   // atualiza selects de local (modal gado + silagem)
   const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
   for (const sel of [$('#gado-local'), $('#sil-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
