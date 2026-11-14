@@ -466,6 +466,31 @@
     </form>
   </dialog>
 
+  <dialog id="modal-confirmacao" class="modal-padrao">
+    <form method="dialog">
+      <span class="modal-selo">CONFIRMAÇÃO</span>
+      <h3 id="modal-confirmacao-titulo">Confirmar ação</h3>
+      <p id="modal-confirmacao-mensagem"></p>
+      <div class="modal-acoes">
+        <button type="submit" class="btn" value="cancel" formnovalidate>Cancelar</button>
+        <button type="submit" class="btn btn-perigo" id="btn-confirmacao-aceitar" value="confirm">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-valor" class="modal-padrao">
+    <form method="dialog">
+      <span class="modal-selo">VALOR</span>
+      <h3 id="modal-valor-titulo">Informar valor</h3>
+      <p id="modal-valor-descricao"></p>
+      <label><span id="modal-valor-rotulo">Valor (R$)</span><input type="text" id="modal-valor-campo" inputmode="decimal" placeholder="Ex.: 250,00" required></label>
+      <div class="modal-acoes">
+        <button type="submit" class="btn" value="cancel" formnovalidate>Cancelar</button>
+        <button type="submit" class="btn btn-primario" value="confirm">Continuar</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
 
   <script src="/js/chart.umd.min.js"></script>

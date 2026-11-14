@@ -50,6 +50,37 @@ function toast(msg, erro = false) {
   toastTimer = setTimeout(() => t.hidden = true, 3200);
 }
 
+function confirmarAcao(mensagem, { titulo = 'Confirmar ação', botao = 'Confirmar', perigo = true } = {}) {
+  const modal = $('#modal-confirmacao');
+  const confirmar = $('#btn-confirmacao-aceitar');
+  $('#modal-confirmacao-titulo').textContent = titulo;
+  $('#modal-confirmacao-mensagem').textContent = mensagem;
+  confirmar.textContent = botao;
+  confirmar.classList.toggle('btn-perigo', perigo);
+  confirmar.classList.toggle('btn-primario', !perigo);
+  modal.returnValue = '';
+  return new Promise(resolve => {
+    modal.addEventListener('close', () => resolve(modal.returnValue === 'confirm'), { once: true });
+    modal.showModal();
+  });
+}
+
+function solicitarValor({ titulo, descricao, rotulo = 'Valor (R$)', placeholder = 'Ex.: 250,00' }) {
+  const modal = $('#modal-valor');
+  const campo = $('#modal-valor-campo');
+  $('#modal-valor-titulo').textContent = titulo;
+  $('#modal-valor-descricao').textContent = descricao;
+  $('#modal-valor-rotulo').textContent = rotulo;
+  campo.value = '';
+  campo.placeholder = placeholder;
+  modal.returnValue = '';
+  return new Promise(resolve => {
+    modal.addEventListener('close', () => resolve(modal.returnValue === 'confirm' ? campo.value : null), { once: true });
+    modal.showModal();
+    campo.focus();
+  });
+}
+
 /* ---------- Login ---------- */
 $('#form-login').addEventListener('submit', async e => {
   e.preventDefault();
@@ -330,7 +361,7 @@ async function salvarTransacao(e) {
 }
 
 window.excluirTrans = async id => {
-  if (!confirm('Excluir esta transação?')) return;
+  if (!await confirmarAcao('Esta transação será removida do financeiro.', { titulo: 'Excluir transação', botao: 'Excluir' })) return;
   try { await api('/transacoes/' + id, { method: 'DELETE' }); toast('Transação excluída.'); carregarTransacoes(); }
   catch (err) { toast(err.message, true); }
 };
@@ -493,7 +524,7 @@ $('#btn-orc-salvar').addEventListener('click', async () => {
   } catch (err) { toast(err.message, true); }
 });
 window.excluirOrc = async id => {
-  if (!confirm('Excluir orçamento?')) return;
+  if (!await confirmarAcao('O orçamento será removido.', { titulo: 'Excluir orçamento', botao: 'Excluir' })) return;
   await api('/planejamento/orcamentos/' + id, { method: 'DELETE' }); carregarPlanejamento();
 };
 
@@ -510,21 +541,23 @@ $('#form-meta').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 window.aportarMeta = async id => {
-  const v = prompt('Quanto deseja guardar nesta meta? (R$)');
-  if (!v) return;
+  const v = await solicitarValor({ titulo: 'Adicionar aporte', descricao: 'Informe quanto deseja guardar nesta meta.' });
+  if (v == null) return;
+  const aporte = valorBR(v);
+  if (!Number.isFinite(aporte) || aporte <= 0) return toast('Informe um valor válido para o aporte.', true);
   const metas = await api('/planejamento/metas');
   const m = metas.find(x => x.id === id);
   try {
     await api('/planejamento/metas/' + id, {
       method: 'PUT', body: {
-        valor_atual: Math.round((Number(m.valor_atual) + Number(v.replace(',', '.'))) * 100) / 100, concluida: Math.round((Number(m.valor_atual) + Number(v.replace(',', '.'))) * 100) / 100 >= Number(m.valor_alvo)
+        valor_atual: Math.round((Number(m.valor_atual) + aporte) * 100) / 100, concluida: Math.round((Number(m.valor_atual) + aporte) * 100) / 100 >= Number(m.valor_alvo)
       }
     });
     toast('Aporte registrado!'); carregarPlanejamento();
   } catch (err) { toast(err.message, true); }
 };
 window.excluirMeta = async id => {
-  if (!confirm('Excluir meta?')) return;
+  if (!await confirmarAcao('A meta será removida do planejamento.', { titulo: 'Excluir meta', botao: 'Excluir' })) return;
   await api('/planejamento/metas/' + id, { method: 'DELETE' }); carregarPlanejamento();
 };
 
@@ -541,13 +574,13 @@ $('#form-proj').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 window.excluirProj = async id => {
-  if (!confirm('Excluir despesa projetada?')) return;
+  if (!await confirmarAcao('A despesa projetada será removida.', { titulo: 'Excluir projeção', botao: 'Excluir' })) return;
   await api('/planejamento/projetadas/' + id, { method: 'DELETE' }); carregarPlanejamento();
 };
 window.realizarProj = async id => {
   const proj = await api('/planejamento/projetadas');
   const p = proj.find(x => x.id === id);
-  if (!p || !confirm('Registrar como despesa real?')) return;
+  if (!p || !await confirmarAcao('A projeção será lançada como despesa nos relatórios.', { titulo: 'Registrar despesa', botao: 'Registrar', perigo: false })) return;
   await api('/planejamento/projetadas/' + id + '/realizar', { method: 'POST' });
   toast('Despesa registrada!'); carregarPlanejamento();
 };
@@ -618,7 +651,7 @@ $('#form-local').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 window.excluirLocal = async id => {
-  if (!confirm('Excluir este local? Os movimentos permanecem, mas ficam sem local.')) return;
+  if (!await confirmarAcao('Os movimentos permanecem, mas ficarão sem local associado.', { titulo: 'Excluir local', botao: 'Excluir' })) return;
   try { await api('/gado/locais/' + id, { method: 'DELETE' }); toast('Local excluído.'); carregarGado(); }
   catch (err) { toast(err.message, true); }
 };
@@ -658,7 +691,7 @@ $('#form-gado').addEventListener('submit', async e => {
 });
 
 window.excluirMovGado = async id => {
-  if (!confirm('Excluir este movimento? A transação financeira vinculada (se houver) também será removida.')) return;
+  if (!await confirmarAcao('O movimento e a transação financeira vinculada, se houver, serão removidos.', { titulo: 'Excluir movimento', botao: 'Excluir' })) return;
   try { await api('/gado/' + id, { method: 'DELETE' }); toast('Movimento excluído.'); carregarGado(); }
   catch (err) { toast(err.message, true); }
 };
@@ -838,7 +871,7 @@ $('#form-silagem').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 window.excluirSilagem = async id => {
-  if (!confirm('Excluir este registro de silagem?')) return;
+  if (!await confirmarAcao('Este registro de silagem será removido.', { titulo: 'Excluir registro', botao: 'Excluir' })) return;
   try { await api('/silagem/' + id, { method: 'DELETE' }); toast('Registro excluído.'); carregarSilagem(); }
   catch (err) { toast(err.message, true); }
 };
@@ -878,7 +911,7 @@ window.excluirCheck = async id => {
   catch (err) { toast(err.message, true); }
 };
 $('#btn-apagar-checklist').addEventListener('click', async () => {
-  if (!confirm('Apagar TODOS os dados do checklist? Esta ação esvazia a tabela no banco de dados.')) return;
+  if (!await confirmarAcao('Todos os itens do checklist serão removidos permanentemente.', { titulo: 'Apagar checklist', botao: 'Apagar' })) return;
   try { const r = await api('/checklist', { method: 'DELETE' }); toast(`Checklist limpo: ${r.removidos} itens removidos.`); carregarChecklist(); }
   catch (err) { toast(err.message, true); }
 });
@@ -947,13 +980,13 @@ window.pagarParcela = async (id, el) => {
 };
 
 window.estornarParcela = async id => {
-  if (!confirm('Estornar esta parcela? A despesa lançada será removida dos relatórios.')) return;
+  if (!await confirmarAcao('A despesa vinculada será removida dos relatórios.', { titulo: 'Estornar parcela', botao: 'Estornar' })) return;
   try { await api('/contas-pagar/parcela/' + id + '/estornar', { method: 'PATCH' }); toast('Parcela estornada.'); carregarContas('pagar'); }
   catch (e) { toast(e.message, true); }
 };
 
 window.excluirContaPagar = async id => {
-  if (!confirm('Excluir esta conta e TODAS as parcelas? As despesas já pagas também serão removidas dos relatórios.')) return;
+  if (!await confirmarAcao('A conta, as parcelas e as despesas já pagas vinculadas serão removidas.', { titulo: 'Excluir conta e parcelas', botao: 'Excluir' })) return;
   try { await api('/contas-pagar/' + id, { method: 'DELETE' }); toast('Conta excluída.'); carregarContas('pagar'); }
   catch (e) { toast(e.message, true); }
 };

@@ -721,6 +721,56 @@ dialog h3 { border-bottom-color: #e8ede5; }
   .modal-pasto-acoes { align-items: stretch; flex-direction: column; }
 }
 
+/* Padrão único para todos os modais e confirmações do sistema. */
+dialog:not(.modal-pasto) {
+  width: min(560px, 94vw);
+  padding: 0;
+  border: 1px solid #dce5da;
+  border-radius: 17px;
+  background: #fffefa;
+  box-shadow: 0 24px 72px rgba(13,34,24,.28);
+}
+dialog:not(.modal-pasto)::backdrop { background: rgba(13,33,24,.58); backdrop-filter: blur(3px); }
+dialog:not(.modal-pasto) > form { gap: 16px; padding: 26px; }
+dialog:not(.modal-pasto) > form > h3 {
+  margin: 0 0 2px;
+  padding: 0 0 13px;
+  border-bottom: 1px solid #e5ebe2;
+  color: #1e4832;
+  font-size: 1.2rem;
+  letter-spacing: -.02em;
+}
+dialog:not(.modal-pasto) > form > p { color: #697970; font-size: .9rem; line-height: 1.55; }
+dialog:not(.modal-pasto) label { gap: 7px; color: #34483b; font-size: .82rem; font-weight: 700; }
+dialog:not(.modal-pasto) label span { color: inherit; }
+dialog:not(.modal-pasto) input, dialog:not(.modal-pasto) select, dialog:not(.modal-pasto) textarea {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid #d8e2d7;
+  border-radius: 9px;
+  background: #fff;
+  color: #26372e;
+  font: inherit;
+}
+dialog:not(.modal-pasto) textarea { min-height: 76px; resize: vertical; }
+dialog:not(.modal-pasto) .modal-acoes {
+  justify-content: flex-end;
+  gap: 9px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0ea;
+}
+dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px; }
+.modal-selo { color: #99762d; font-size: .67rem; font-weight: 800; letter-spacing: .14em; }
+#modal-confirmacao > form > h3 { padding-bottom: 0; border: 0; }
+#modal-confirmacao > form > p { margin-top: -7px; }
+@media (max-width: 600px) {
+  dialog:not(.modal-pasto) > form { gap: 13px; padding: 20px; }
+  dialog:not(.modal-pasto) .campo-duplo, dialog:not(.modal-pasto) .campo-triplo { grid-template-columns: 1fr; }
+  dialog:not(.modal-pasto) .modal-acoes { flex-direction: column-reverse; }
+  dialog:not(.modal-pasto) .modal-acoes .btn { width: 100%; }
+}
+
 /* ===================== SILAGEM ===================== */
 #pagina-silagem .card-resumo .valor { color: #5d4a00; }
 .campo-triplo { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
