@@ -597,7 +597,7 @@ function abrirMovGado(tipo, opcoes = {}) {
   // venda exige valor; entrada pode ter custo opcional; saída não tem valor
   $('#lbl-gado-valor').style.display = tipo === 'saida' || semCompra ? 'none' : '';
   $('#gado-valor').required = tipo === 'venda';
-  $('#lbl-gado-parceiro').firstChild.textContent = semCompra ? 'Origem (opcional)' : tipo === 'entrada' ? 'Vendedor/fornecedor' : 'Comprador';
+  $('#lbl-gado-parceiro span').textContent = semCompra ? 'Origem (opcional)' : tipo === 'entrada' ? 'Vendedor/fornecedor' : 'Comprador';
   $('#lbl-gado-forma').style.display = tipo === 'saida' || semCompra ? 'none' : '';
   $('#btn-salvar-gado').textContent = semCompra ? 'Adicionar ao rebanho' : 'Salvar';
   $('#modal-gado').showModal();
