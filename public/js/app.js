@@ -152,7 +152,7 @@ async function carregarDashboard() {
   api('/gado').then(g => {
     window._rebanhoCache = g.rebanho.cabecas; window._rebanhoReceita = g.rebanho.vendas_valor;
     const cardRebanho = $('#cards-resumo .card-resumo.azul .valor');
-    if (cardRebanho && requestId === dashboardRequest) cardRebanho.textContent = `${g.rebanho.cabecas} cabeças`;
+    if (cardRebanho && requestId === dashboardRequest) cardRebanho.textContent = g.rebanho.cabecas < 0 ? 'Pendente' : `${g.rebanho.cabecas} cabeças`;
   }).catch(() => {});
   const r = d.resumo;
   const pct = v => v == null ? '—' : `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}% vs. período anterior`;
@@ -164,7 +164,7 @@ async function carregarDashboard() {
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
     <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache ?? '…'} cabeças</div><div class="detalhe">Vendas no período: ${BRL(window._rebanhoReceita || 0)}</div></div>`;
+    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache == null ? '…' : window._rebanhoCache < 0 ? 'Pendente' : `${window._rebanhoCache} cabeças`}</div><div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div></div>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
@@ -679,6 +679,7 @@ $('#form-gado').addEventListener('submit', async e => {
   try {
     await api('/gado', { method: 'POST', body: {
       tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value,
+      sexo: $('#gado-sexo').value, categoria: $('#gado-categoria').value,
       peso_medio_arrobas: $('#gado-peso').value || null, valor: valorBR($('#gado-valor').value),
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
@@ -703,7 +704,7 @@ async function carregarGado() {
   window._movGadoCache = d.movimentos; // alimenta o relatório sem nova consulta
   window._locaisCache = d.locais || [];
   $('#gado-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas} cabeças</div></div>
+    <div class="card card-resumo"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${r.cabecas < 0 ? 'Pendente' : `${r.cabecas} cabeças`}</div><div class="detalhe">${r.cabecas < 0 ? 'Faça o inventário inicial para informar o total real.' : 'Entradas menos vendas e saídas'}</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">➕ Entradas (total)</div><div class="valor">${r.entradas}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">➖ Saídas (total)</div><div class="valor">${r.saidas}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">💰 Receita com vendas</div><div class="valor valor-rec">${BRL(r.vendas_valor)}</div></div>`;

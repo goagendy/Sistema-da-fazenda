@@ -350,6 +350,14 @@
         <label>Peso médio (@/cabeça)<input type="number" id="gado-peso" min="0" step="0.1"></label>
       </div>
       <div class="campo-duplo">
+        <label>Sexo
+          <select id="gado-sexo"><option value="nao_informado">Não informado</option><option value="macho">Macho</option><option value="femea">Fêmea</option><option value="misto">Lote misto</option></select>
+        </label>
+        <label>Categoria do animal
+          <select id="gado-categoria"><option value="nao_informada">Não informada</option><option value="bezerro">Bezerro</option><option value="bezerra">Bezerra</option><option value="novilha">Novilha</option><option value="vaca_leiteira">Vaca leiteira</option><option value="vaca_seca">Vaca seca</option><option value="touro">Touro</option><option value="boi">Boi</option><option value="outros">Outros</option></select>
+        </label>
+      </div>
+      <div class="campo-duplo">
         <label id="lbl-gado-valor">Valor (R$)<input type="text" id="gado-valor" inputmode="decimal" placeholder="Ex.: 130.000,00" autocomplete="off"></label>
         <label>Data<input type="date" id="gado-data" required></label>
       </div>

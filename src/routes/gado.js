@@ -14,6 +14,8 @@ router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(4
 const TIPOS = ['entrada', 'venda', 'saida'];
 const LOCAIS_TIPOS = ['fazenda', 'curral', 'piquete', 'outro'];
 const FORMAS = ['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'];
+const SEXOS = ['macho', 'femea', 'misto', 'nao_informado'];
+const CATEGORIAS = ['bezerro', 'bezerra', 'novilha', 'vaca_leiteira', 'vaca_seca', 'touro', 'boi', 'outros', 'nao_informada'];
 
 async function categoriaGado(client) {
   const { rows } = await client.query(
@@ -61,6 +63,7 @@ router.post('/', async (req, res) => {
   const b = req.body || {};
   const valor = Number(b.valor) || 0;
   if (!TIPOS.includes(b.tipo) || !v.text(b.descricao, 200) || !v.integer(b.quantidade, 1) || !v.date(b.data) ||
+    (b.sexo !== undefined && !SEXOS.includes(b.sexo)) || (b.categoria !== undefined && !CATEGORIAS.includes(b.categoria)) ||
     (b.peso_medio_arrobas !== undefined && b.peso_medio_arrobas !== '' && !(Number(b.peso_medio_arrobas) >= 0)) ||
     (valor > 0 && !v.money(valor)) ||
     (b.parceiro != null && b.parceiro !== '' && !v.text(b.parceiro, 120)) ||
@@ -95,11 +98,12 @@ router.post('/', async (req, res) => {
     localId = l.id;
   }
   const { rows: [m] } = await client.query(
-      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id,sexo,categoria)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
       [req.usuario.id, transacaoId, b.tipo, b.descricao.trim(), Number(b.quantidade),
       b.peso_medio_arrobas ? Number(b.peso_medio_arrobas) : null,
-      valor, b.parceiro || null, b.data, b.observacoes || null, localId]);
+      valor, b.parceiro || null, b.data, b.observacoes || null, localId,
+      b.sexo || 'nao_informado', b.categoria || 'nao_informada']);
     await client.query('COMMIT');
     res.status(201).json(m);
   } catch (e) { await client.query('ROLLBACK'); throw e; }

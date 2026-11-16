@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS mov_gado (
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
   tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('entrada','venda','saida')),
+  sexo VARCHAR(20) NOT NULL DEFAULT 'nao_informado' CHECK (sexo IN ('macho','femea','misto','nao_informado')),
+  categoria VARCHAR(30) NOT NULL DEFAULT 'nao_informada' CHECK (categoria IN ('bezerro','bezerra','novilha','vaca_leiteira','vaca_seca','touro','boi','outros','nao_informada')),
   descricao VARCHAR(200) NOT NULL,
   quantidade INTEGER NOT NULL CHECK (quantidade > 0),
   peso_medio_arrobas NUMERIC(10,2),
@@ -171,6 +173,8 @@ CREATE INDEX IF NOT EXISTS idx_checklist_usuario ON checklist(usuario_id);
 // Migração leve: leva vendas antigas de vendas_gado para o modelo unificado (idempotente)
 const MIGRACAO_GADO = `
 ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS local_id INTEGER REFERENCES locais_rebanho(id) ON DELETE SET NULL;
+ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS sexo VARCHAR(20) NOT NULL DEFAULT 'nao_informado';
+ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS categoria VARCHAR(30) NOT NULL DEFAULT 'nao_informada';
 INSERT INTO mov_gado (usuario_id, transacao_id, tipo, descricao, quantidade, peso_medio_arrobas, valor, parceiro, data, observacoes)
 SELECT g.usuario_id, g.transacao_id, 'venda', g.descricao, g.quantidade,
        CASE WHEN g.quantidade > 0 AND g.peso_arrobas IS NOT NULL THEN round(g.peso_arrobas / g.quantidade, 2) END,
