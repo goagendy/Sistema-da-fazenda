@@ -72,7 +72,7 @@ router.post('/plantios', async (req, res) => {
 // Entrada em toneladas OU em sacos (sacos × kg_por_saco → toneladas automaticamente)
 router.post('/', async (req, res) => {
   const b = req.body || {};
-  const custo = Number(b.custo) || 0;
+  const custo = b.custo == null || b.custo === '' ? 0 : Number(b.custo);
   const sacos = v.integer(b.sacos, 1) ? Number(b.sacos) : null;
   const kgPorSaco = b.kg_por_saco !== undefined && b.kg_por_saco !== '' ? Number(b.kg_por_saco) : null;
   let toneladas = null;
@@ -81,21 +81,37 @@ router.post('/', async (req, res) => {
   if (!EVENTOS.includes(b.evento) || !v.text(b.tipo, 60) ||
     !(toneladas > 0) || !v.money(toneladas, true) ||
     (kgPorSaco !== null && !(kgPorSaco > 0 && kgPorSaco <= 5000)) ||
-    (custo > 0 && !v.money(custo)) ||
+    !v.money(custo, true) || !v.date(b.data) ||
     (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)) ||
     (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)))
     return res.status(400).json({ erro: 'Dados de silagem inválidos. Informe toneladas ou sacos com kg por saco.' });
   let localId = null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (['uso', 'perda'].includes(b.evento)) {
+      await client.query('SELECT pg_advisory_xact_lock($1, 48127)', [req.usuario.id]);
+      const { rows: [stock] } = await client.query(
+        `SELECT coalesce(sum(CASE WHEN evento IN ('colheita','producao') THEN quantidade_toneladas ELSE -quantidade_toneladas END),0)::numeric AS disponivel
+           FROM silagem WHERE usuario_id=$1`, [req.usuario.id]);
+      if (Number(stock.disponivel) + 1e-9 < toneladas) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ erro: 'Estoque de silagem insuficiente.', disponivel_t: Number(stock.disponivel) });
+      }
+    }
   if (b.local_id) {
-    const { rows } = await pool.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
-    if (!rows[0]) return res.status(400).json({ erro: 'Local inválido.' });
+    const { rows } = await client.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
+    if (!rows[0]) { await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Local inválido.' }); }
     localId = rows[0].id;
   }
-  const { rows: [m] } = await pool.query(
+  const { rows: [m] } = await client.query(
     `INSERT INTO silagem (usuario_id, local_id, tipo, evento, quantidade_toneladas, sacos, kg_por_saco, custo, data, observacoes)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [req.usuario.id, localId, b.tipo.trim(), b.evento, toneladas, sacos, kgPorSaco, custo, b.data, b.observacoes || null]);
+  await client.query('COMMIT');
   res.status(201).json(m);
+  } catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
 });
 
 router.delete('/plantios/:id', async (req, res) => {
@@ -105,9 +121,7 @@ router.delete('/plantios/:id', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  const { rowCount } = await pool.query('DELETE FROM silagem WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
-  if (!rowCount) return res.status(404).json({ erro: 'Registro não encontrado.' });
-  res.json({ ok: true });
+  return res.status(409).json({ erro: 'O histórico de silagem é preservado. Registre uma perda ou correção como nova movimentação.' });
 });
 
 module.exports = router;

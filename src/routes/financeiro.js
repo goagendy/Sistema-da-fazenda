@@ -121,10 +121,9 @@ router.get('/dashboard', async (req, res) => {
 
     const { rows: pend } = await pool.query(
       `SELECT
-         coalesce(sum(CASE WHEN tipo='despesa' THEN valor END),0)::float AS pagar,
-         coalesce(sum(CASE WHEN tipo='receita' THEN valor END),0)::float AS receber,
+         coalesce(sum(valor),0)::float AS pagar,
          count(*)::int AS qtd
-       FROM transacoes WHERE usuario_id=$1 AND status='pendente' AND data BETWEEN $2 AND $3`, [uid, de, ate]);
+       FROM transacoes WHERE usuario_id=$1 AND tipo='despesa' AND status='pendente' AND data BETWEEN $2 AND $3`, [uid, de, ate]);
 
     // comparativo do mês anterior
     const dePrev = mes ? new Date(Date.UTC(ano, mes - 2, 1)) : new Date(Date.UTC(ano - 1, 0, 1));
@@ -154,7 +153,7 @@ router.get('/dashboard', async (req, res) => {
     const { rows: proximas } = await pool.query(
       `SELECT t.*, c.nome AS categoria_nome FROM transacoes t
        LEFT JOIN categorias c ON c.id = t.categoria_id
-       WHERE t.usuario_id=$1 AND t.status='pendente' AND t.data BETWEEN $2 AND $3 ORDER BY t.vencimento NULLS LAST, t.data ASC LIMIT 8`, [uid, de, ate]);
+       WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pendente' AND t.data BETWEEN $2 AND $3 ORDER BY t.vencimento NULLS LAST, t.data ASC LIMIT 8`, [uid, de, ate]);
 
     res.json({
       periodo: { ano, mes, de, ate },
@@ -163,7 +162,7 @@ router.get('/dashboard', async (req, res) => {
         saldoMesAnterior: arredondar(recPrev - desPrev),
         variacaoReceitas: recPrev ? ((receitas - recPrev) / recPrev) * 100 : null,
         variacaoDespesas: desPrev ? ((despesas - desPrev) / desPrev) * 100 : null,
-        aPagar: pend[0].pagar, aReceber: pend[0].receber, pendentesQtd: pend[0].qtd
+        aPagar: pend[0].pagar, pendentesQtd: pend[0].qtd
       },
       serie12: serie,
       despesasPorCategoria: catDesp,
@@ -225,30 +224,11 @@ router.get('/relatorios', async (req, res) => {
   }
 });
 
-// GET /api/contas?modo=pagar|receber
-router.get('/contas', async (req, res) => {
-  try {
-    const { de, ate } = periodo(req);
-    const modo = req.query.modo === 'receber' ? 'receita' : 'despesa';
-    const { rows } = await pool.query(
-      `SELECT t.*, c.nome AS categoria_nome,
-              CASE WHEN t.vencimento < CURRENT_DATE THEN true ELSE false END AS atrasada
-       FROM transacoes t LEFT JOIN categorias c ON c.id=t.categoria_id
-       WHERE t.usuario_id=$1 AND t.tipo=$2 AND t.status='pendente' AND t.data BETWEEN $3 AND $4
-       ORDER BY t.vencimento NULLS LAST, t.data ASC`, [req.usuario.id, modo, de, ate]);
-    const total = rows.reduce((s, r) => s + Number(r.valor), 0);
-    res.json({ contas: rows, total, atrasadas: rows.filter(r => r.atrasada).length });
-  } catch (e) {
-    if (!e.status) console.error('Falha financeira:', e.code || e.message);
-    res.status(e.status || 500).json({ erro: 'Erro ao listar contas.' });
-  }
-});
-
 // GET /api/resultados — desempenho e comparações históricas
 router.get('/resultados', async (req, res) => {
   try {
     const uid = req.usuario.id;
-    const { ano } = periodo(req);
+    const { ano, mes } = periodo(req);
     const { rows } = await pool.query(
       `SELECT to_char(date_trunc('month', data),'YYYY-MM') AS mes, tipo, sum(valor)::float AS total
        FROM transacoes WHERE usuario_id=$1 AND status='pago' AND data BETWEEN $2 AND $3
@@ -261,7 +241,23 @@ router.get('/resultados', async (req, res) => {
     const serie = Object.values(meses).map(m => ({ ...m, saldo: arredondar(m.receitas - m.despesas), margem: m.receitas ? ((m.receitas - m.despesas) / m.receitas) * 100 : 0 }));
     const anoAtual = ano, anoPassado = anoAtual - 1;
     const somar = a => serie.filter(s => s.mes.startsWith(String(a))).reduce((t, s) => ({ receitas: arredondar(t.receitas + s.receitas), despesas: arredondar(t.despesas + s.despesas) }), { receitas: 0, despesas: 0 });
-    res.json({ serie, anual: { [anoPassado]: somar(anoPassado), [anoAtual]: somar(anoAtual) } });
+    const anual = { [anoPassado]: somar(anoPassado), [anoAtual]: somar(anoAtual) };
+    const sufixoMes = mes ? `-${String(mes).padStart(2, '0')}` : null;
+    const atual = mes
+      ? (serie.find(s => s.mes === `${ano}${sufixoMes}`) || { receitas: 0, despesas: 0 })
+      : anual[anoAtual];
+    const anterior = mes
+      ? (serie.find(s => s.mes === `${anoPassado}${sufixoMes}`) || { receitas: 0, despesas: 0 })
+      : anual[anoPassado];
+    const saldo = arredondar(atual.receitas - atual.despesas);
+    res.json({
+      serie, anual,
+      resumoPeriodo: {
+        receitas: atual.receitas, despesas: atual.despesas, saldo,
+        margem: atual.receitas > 0 ? (saldo / atual.receitas) * 100 : null,
+        variacaoReceitas: anterior.receitas > 0 ? ((atual.receitas - anterior.receitas) / anterior.receitas) * 100 : null
+      }
+    });
   } catch (e) {
     if (!e.status) console.error('Falha financeira:', e.code || e.message);
     res.status(e.status || 500).json({ erro: 'Erro nos resultados.' });

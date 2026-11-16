@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { autenticar } = require('../middleware/auth');
 const v = require('../validation');
+const hojeSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const router = express.Router();
 router.use(autenticar);
@@ -18,7 +19,9 @@ router.get('/:id', async (req,res,next) => {
 });
 router.patch('/:id/pagar', async (req,res,next) => {
   try {
-    const { rows } = await pool.query("UPDATE transacoes SET status='pago', atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id]);
+    const pagaEm = req.body?.paga_em === undefined ? hojeSaoPaulo() : req.body.paga_em;
+    if (!v.date(pagaEm)) return res.status(400).json({ erro: 'Data efetiva do pagamento inválida.' });
+    const { rows } = await pool.query("UPDATE transacoes SET status='pago', data=$3, atualizado_em=now() WHERE id=$1 AND usuario_id=$2 AND status='pendente' RETURNING *", [req.params.id,req.usuario.id,pagaEm]);
     return rows[0] ? res.json(rows[0]) : res.status(404).json({ erro: 'Conta pendente não encontrada.' });
   } catch(e) { next(e); }
 });

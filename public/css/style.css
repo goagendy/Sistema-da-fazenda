@@ -779,3 +779,43 @@ dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px;
 
 /* Hero das páginas: faixa decorativa pequena no topo de cada página */
 .pagina > .barra-acoes:first-child { margin-top: 2px; }
+
+/* Checklist e ajustes gerais para uso em celulares estreitos. */
+#lista-checklist .linha-item { align-items: flex-start; }
+#lista-checklist .linha-item .info { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+#lista-checklist .linha-item .acoes-linha { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  html, body { max-width: 100%; }
+  body { overflow-x: hidden; }
+  .app { width: 100%; min-width: 0; }
+  .sidebar { inset: 0 auto 0 0; width: min(300px, 86vw); height: 100vh; height: 100dvh; overflow-y: auto; }
+  .principal { width: 100%; min-width: 0; padding: 12px 10px 28px; }
+  .topo { align-items: flex-start; }
+  .ola { width: 100%; overflow-wrap: anywhere; }
+  .dashboard-notas .atualizado-em { white-space: normal; }
+  .barra-acoes > button { flex: 1 1 100%; width: 100%; min-height: 44px; }
+  #form-checklist { display: flex; flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; width: 100%; }
+  #form-checklist input { flex: 1 1 auto; width: 1%; min-width: 0; }
+  #form-checklist button { min-height: 44px; }
+  #lista-checklist { padding: 14px; }
+  #lista-checklist h3 { font-size: .98rem; line-height: 1.4; }
+  #lista-checklist .linha-item { gap: 9px; }
+  #lista-checklist .linha-item .acoes-linha { width: 100%; gap: 7px; }
+  #lista-checklist .linha-item .acoes-linha .btn { min-height: 42px; }
+  .tabela-card { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tabela-card table { min-width: 680px; }
+  .parcela-linha { width: 100%; min-width: 0; }
+  .parcelas-grid { grid-template-columns: minmax(0, 1fr); }
+  .gerenciamento-dados > * { min-width: 0; max-width: 100%; }
+  .local-pasto-acoes { align-items: flex-start; flex-direction: column; }
+  .local-botoes { width: 100%; }
+  .local-botoes .btn { flex: 1 1 auto; min-height: 40px; }
+}
+@media (max-width: 360px) {
+  #cards-resumo { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: 1fr; }
+  .topo { padding: 12px; }
+  .filtros-periodo select { padding: 8px 6px; font-size: .85rem; }
+  #form-checklist { flex-wrap: wrap; }
+  #form-checklist input, #form-checklist button { flex-basis: 100%; width: 100%; }
+}

@@ -272,22 +272,12 @@
 
       <!-- CONTAS -->
       <section id="pagina-contas" class="pagina">
-        <div class="sub-abas">
-          <button data-conta="pagar" class="ativo">Contas a pagar</button>
-          <button data-conta="receber">A receber</button>
-        </div>
         <div class="cards" id="contas-resumo"></div>
         <div id="painel-contas-pagar" class="aba ativo">
           <div class="barra-acoes">
             <button class="btn btn-primario" id="btn-nova-conta">+ Adicionar conta</button>
           </div>
           <div id="lista-contas-pagar"></div>
-        </div>
-        <div id="painel-contas-receber">
-          <div class="barra-acoes">
-            <button class="btn btn-primario" id="btn-nova-conta-receber">+ Adicionar conta a receber</button>
-          </div>
-          <div class="card tabela-card"><table id="tabela-contas"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th>Situação</th><th>Valor</th><th>Ações</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
 
@@ -499,6 +489,17 @@
       <p>Esta ação é permanente. Baixe o Excel geral antes de continuar. Para confirmar, digite <strong>APAGAR MEUS DADOS</strong>.</p>
       <label>Confirmação<input id="confirmacao-apagar" type="text" autocomplete="off" required></label>
       <div class="modal-acoes"><button type="button" class="btn" id="btn-cancelar-apagar">Cancelar</button><button class="btn btn-perigo">Apagar permanentemente</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-editar-checklist">
+    <form id="form-editar-checklist" method="dialog">
+      <h3>Editar item do checklist</h3>
+      <label>Descrição<input type="text" id="check-editar-titulo" maxlength="200" required></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-editar-check">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar alteração</button>
+      </div>
     </form>
   </dialog>
 

@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS parcelas_contas (
   vencimento DATE NOT NULL,
   paga BOOLEAN NOT NULL DEFAULT false,
   paga_em DATE,
+  transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL,
   forma VARCHAR(30) NOT NULL DEFAULT 'dinheiro',
   UNIQUE (conta_id, numero)
 );
@@ -204,12 +205,21 @@ ALTER TABLE silagem ADD COLUMN IF NOT EXISTS kg_por_saco NUMERIC(10,2);
 ALTER TABLE silagem ADD COLUMN IF NOT EXISTS peso_kg NUMERIC(12,2);
 `;
 
+const MIGRACAO_INTEGRIDADE = `
+ALTER TABLE parcelas_contas ADD COLUMN IF NOT EXISTS transacao_id INTEGER REFERENCES transacoes(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_parcelas_transacao ON parcelas_contas(transacao_id) WHERE transacao_id IS NOT NULL;
+ALTER TABLE mov_gado ADD COLUMN IF NOT EXISTS chave_idempotencia UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_movgado_idempotencia ON mov_gado(usuario_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_parcelas_conta_paga ON parcelas_contas(conta_id, paga);
+`;
+
 async function init() {
   const client = await pool.connect();
   try {
     await client.query(SCHEMA);
     await client.query(MIGRACAO_GADO);
     await client.query(MIGRACAO_SILAGEM);
+    await client.query(MIGRACAO_INTEGRIDADE);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();
@@ -220,9 +230,4 @@ if (require.main === module) {
   init().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
 }
 
-// Limpa itens de checklist concluídos há mais de 1 dia (mantém o banco enxuto)
-async function limparChecklistExpirado() {
-  await pool.query("DELETE FROM checklist WHERE feito = true AND feito_em < now() - interval '1 day'");
-}
-
-module.exports = { init, limparChecklistExpirado };
+module.exports = { init };

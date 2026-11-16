@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { autenticar } = require('../middleware/auth');
 const v = require('../validation');
+const hojeSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const router = express.Router();
 router.use(autenticar);
@@ -22,7 +23,7 @@ router.get('/', async (req, res) => {
             coalesce(sum(CASE WHEN NOT p.paga THEN p.valor END),0)::float AS falta,
             min(p.vencimento) FILTER (WHERE NOT p.paga) AS proximo_vencimento,
             json_agg(json_build_object('id',p.id,'numero',p.numero,'valor',p.valor::float,
-              'vencimento',p.vencimento,'paga',p.paga,'paga_em',p.paga_em,'forma',p.forma)
+              'vencimento',p.vencimento,'paga',p.paga,'paga_em',p.paga_em,'forma',p.forma,'transacao_id',p.transacao_id)
               ORDER BY p.numero) AS parcelas
      FROM contas_pagar cp
      JOIN parcelas_contas p ON p.conta_id = cp.id
@@ -74,24 +75,25 @@ router.patch('/parcela/:id/pagar', async (req, res) => {
   try {
     await client.query('BEGIN');
     const { rows: [p] } = await client.query(
-      `SELECT p.*, cp.titulo, cp.local, cp.usuario_id
+       `SELECT p.*, cp.titulo, cp.local, cp.usuario_id, cp.parcelas
        FROM parcelas_contas p JOIN contas_pagar cp ON cp.id=p.conta_id
        WHERE p.id=$1 AND cp.usuario_id=$2 FOR UPDATE`, [req.params.id, req.usuario.id]);
     if (!p) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Parcela não encontrada.' }); }
     if (p.paga) { await client.query('ROLLBACK'); return res.status(409).json({ erro: 'Parcela já estava paga.' }); }
-    const hoje = new Date().toISOString().slice(0, 10);
-    await client.query('UPDATE parcelas_contas SET paga=true, paga_em=$1, forma=$2 WHERE id=$3', [hoje, b.forma || p.forma, p.id]);
+    const pagaEm = b.paga_em === undefined ? hojeSaoPaulo() : b.paga_em;
+    if (!v.date(pagaEm)) { await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Data efetiva do pagamento inválida.' }); }
     const { rows: cat } = await client.query(
       `INSERT INTO categorias (nome,tipo,cor) VALUES ('Contas a Pagar','despesa','#c0392b')
        ON CONFLICT (nome) DO UPDATE SET tipo='despesa' RETURNING id`);
     const descricao = p.parcelas > 1 ? `${p.titulo} — parcela ${p.numero}/${p.parcelas}` : p.titulo;
-    await client.query(
+    const { rows: [transacao] } = await client.query(
       `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,observacoes)
-       VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8)`,
-      [req.usuario.id, cat[0].id, descricao, Number(p.valor), hoje, p.vencimento, b.forma || p.forma,
+       VALUES ($1,'despesa',$2,$3,$4,$5,$6,'pago',$7,$8) RETURNING id`,
+      [req.usuario.id, cat[0].id, descricao, Number(p.valor), pagaEm, p.vencimento, b.forma || p.forma,
       p.local ? `Local: ${p.local}` : null]);
+    await client.query('UPDATE parcelas_contas SET paga=true, paga_em=$1, forma=$2, transacao_id=$3 WHERE id=$4', [pagaEm, b.forma || p.forma, transacao.id, p.id]);
     await client.query('COMMIT');
-    res.json({ ok: true, paga_em: hoje });
+    res.json({ ok: true, paga_em: pagaEm, transacao_id: transacao.id });
   } catch (e) { await client.query('ROLLBACK'); throw e; }
   finally { client.release(); }
 });
@@ -105,12 +107,9 @@ router.patch('/parcela/:id/estornar', async (req, res) => {
       `SELECT p.*, cp.titulo FROM parcelas_contas p JOIN contas_pagar cp ON cp.id=p.conta_id
        WHERE p.id=$1 AND cp.usuario_id=$2 FOR UPDATE`, [req.params.id, req.usuario.id]);
     if (!p) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Parcela não encontrada.' }); }
-    await client.query('UPDATE parcelas_contas SET paga=false, paga_em=NULL WHERE id=$1', [p.id]);
-    // estorno seguro: remove a despesa lançada na baixa (mesmo valor e descrição do título)
-    await client.query(
-      `DELETE FROM transacoes t WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.valor=$2 AND t.status='pago'
-       AND t.descricao LIKE $3 AND NOT EXISTS (SELECT 1 FROM vendas_gado g WHERE g.transacao_id=t.id)`,
-      [req.usuario.id, Number(p.valor), `${p.titulo}%`]);
+    if (!p.transacao_id) { await client.query('ROLLBACK'); return res.status(409).json({ erro: 'Esta parcela antiga não tem vínculo financeiro seguro. Requer conciliação manual.' }); }
+    await client.query('DELETE FROM transacoes WHERE id=$1 AND usuario_id=$2', [p.transacao_id, req.usuario.id]);
+    await client.query('UPDATE parcelas_contas SET paga=false, paga_em=NULL, transacao_id=NULL WHERE id=$1', [p.id]);
     await client.query('COMMIT');
     res.json({ ok: true });
   } catch (e) { await client.query('ROLLBACK'); throw e; }
@@ -123,12 +122,10 @@ router.delete('/:id', async (req, res) => {
   try {
     await client.query('BEGIN');
     const { rows: [conta] } = await client.query(
-      'DELETE FROM contas_pagar WHERE id=$1 AND usuario_id=$2 RETURNING titulo', [req.params.id, req.usuario.id]);
+      'SELECT id FROM contas_pagar WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.params.id, req.usuario.id]);
     if (!conta) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Conta não encontrada.' }); }
-    await client.query(
-      `DELETE FROM transacoes t WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pago'
-       AND (t.descricao = $2 OR t.descricao LIKE $3)`,
-      [req.usuario.id, conta.titulo, `${conta.titulo} — parcela %`]);
+    await client.query(`DELETE FROM transacoes t USING parcelas_contas p WHERE p.conta_id=$1 AND p.transacao_id=t.id AND t.usuario_id=$2`, [conta.id, req.usuario.id]);
+    await client.query('DELETE FROM contas_pagar WHERE id=$1 AND usuario_id=$2', [conta.id, req.usuario.id]);
     await client.query('COMMIT');
     res.json({ ok: true });
   } catch (e) { await client.query('ROLLBACK'); throw e; }

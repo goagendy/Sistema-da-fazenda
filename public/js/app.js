@@ -57,6 +57,7 @@ let filtrosTrans = {};
 let graficos = {};
 let dashboardRequest = 0;
 let transacoesRequest = 0;
+let chaveOperacaoGado = sessionStorage.getItem('chaveOperacaoGado') || null;
 
 /* ---------- API ---------- */
 async function api(caminho, opts = {}) {
@@ -133,7 +134,7 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar e Receber', resultados: 'Resultados' };
+const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
@@ -195,12 +196,12 @@ async function carregarDashboard() {
     <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
     <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
     <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">A pagar: ${BRL(r.aPagar)} · A receber: ${BRL(r.aReceber)}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas a pagar pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">Total: ${BRL(r.aPagar)}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache == null ? '…' : window._rebanhoCache < 0 ? 'Pendente' : `${window._rebanhoCache} cabeças`}</div><div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div></div>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
-      <small>${t.tipo === 'despesa' ? 'Pagar' : 'Receber'} · venc. ${fmtData(t.vencimento)}</small></div>
+      <small>Pagar · venc. ${fmtData(t.vencimento)}</small></div>
       <span class="valor-${t.tipo === 'despesa' ? 'des' : 'rec'}">${BRL(t.valor)}</span></div>`).join('')
     : '<p>Nenhuma conta pendente. 🎉</p>';
 
@@ -708,8 +709,10 @@ $('#btn-adicionar-gado-modal').addEventListener('click', () => {
 
 $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
+  chaveOperacaoGado ||= crypto.randomUUID();
+  sessionStorage.setItem('chaveOperacaoGado', chaveOperacaoGado);
   try {
-    await api('/gado', { method: 'POST', body: {
+    await api('/gado', { method: 'POST', headers: { 'Idempotency-Key': chaveOperacaoGado }, body: {
       tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: valorBR($('#gado-qtd').value),
       sexo: $('#gado-sexo').value, categoria: $('#gado-categoria').value,
       peso_medio_arrobas: $('#gado-peso').value ? valorBR($('#gado-peso').value) : null, valor: valorBR($('#gado-valor').value),
@@ -717,6 +720,8 @@ $('#form-gado').addEventListener('submit', async e => {
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
       local_id: $('#gado-local').value || null
     } });
+    chaveOperacaoGado = null;
+    sessionStorage.removeItem('chaveOperacaoGado');
     $('#modal-gado').close();
     toast(tipoMovGado === 'entrada' ? 'Gado adicionado ao rebanho!' : tipoMovGado === 'venda' ? 'Venda registrada! Receita lançada nos relatórios.' : 'Saída registrada.');
     carregarGado();
@@ -946,12 +951,14 @@ window.excluirPlantio = async id => {
 /* ===================== CHECKLIST ===================== */
 async function carregarChecklist() {
   const d = await api('/checklist');
+  window._checklistCache = d.itens;
   const pendentes = d.itens.filter(i => !i.feito), feitos = d.itens.filter(i => i.feito);
   const item = i => `
     <div class="linha-item">
       <div class="info"><strong style="${i.feito ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(i.titulo)}</strong>
-        ${i.feito ? `<small>✅ feito — apaga automaticamente ${new Date(i.expira_em).toLocaleString('pt-BR')}</small>` : ''}</div>
+        ${i.feito ? `<small>✅ concluído — mantido no histórico</small>` : ''}</div>
       <div class="acoes-linha">
+        <button class="btn" data-acao="editarCheck" data-id="${i.id}">✏️ Editar</button>
         <button class="btn ${i.feito ? '' : 'btn-primario'}" data-acao="toggleCheck" data-id="${i.id}" data-feito="${i.feito ? 1 : 0}">${i.feito ? 'Reabrir' : '✅ Feito'}</button>
         <button class="btn btn-perigo" data-acao="excluirCheck" data-id="${i.id}">🗑️</button>
       </div>
@@ -967,6 +974,22 @@ $('#form-checklist').addEventListener('submit', async e => {
   e.preventDefault();
   try { await api('/checklist', { method: 'POST', body: { titulo: $('#check-titulo').value } }); $('#check-titulo').value = ''; carregarChecklist(); }
   catch (err) { toast(err.message, true); }
+});
+window.editarCheck = id => {
+  const item = (window._checklistCache || []).find(i => Number(i.id) === Number(id));
+  if (!item) return toast('Não foi possível localizar este item.', true);
+  $('#form-editar-checklist').dataset.id = String(id);
+  $('#check-editar-titulo').value = item.titulo;
+  $('#modal-editar-checklist').showModal();
+  $('#check-editar-titulo').focus();
+};
+$('#btn-cancelar-editar-check').addEventListener('click', () => $('#modal-editar-checklist').close());
+$('#form-editar-checklist').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/checklist/' + e.currentTarget.dataset.id, { method: 'PATCH', body: { titulo: $('#check-editar-titulo').value } });
+    $('#modal-editar-checklist').close(); toast('Item atualizado.'); carregarChecklist();
+  } catch (err) { toast(err.message, true); }
 });
 
 window.toggleCheck = async (id, el, jaFeito) => {
@@ -1033,7 +1056,7 @@ $('#form-conta').addEventListener('submit', async e => {
     } });
     $('#modal-conta').close();
     toast('Conta adicionada! As parcelas entram no painel de contas a pagar.');
-    carregarContas('pagar');
+    carregarContas();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -1042,78 +1065,41 @@ window.pagarParcela = async (id, el) => {
   try {
     await api('/contas-pagar/parcela/' + id + '/pagar', { method: 'PATCH', body: { forma } });
     toast('Parcela paga! Despesa lançada em todos os relatórios.');
-    carregarContas('pagar'); carregarPagina('dashboard');
+    carregarContas(); carregarPagina('dashboard');
   } catch (e) { toast(e.message, true); }
 };
 
 window.estornarParcela = async id => {
   if (!await confirmarAcao('A despesa vinculada será removida dos relatórios.', { titulo: 'Estornar parcela', botao: 'Estornar' })) return;
-  try { await api('/contas-pagar/parcela/' + id + '/estornar', { method: 'PATCH' }); toast('Parcela estornada.'); carregarContas('pagar'); }
+  try { await api('/contas-pagar/parcela/' + id + '/estornar', { method: 'PATCH' }); toast('Parcela estornada.'); carregarContas(); }
   catch (e) { toast(e.message, true); }
 };
 
 window.excluirContaPagar = async id => {
   if (!await confirmarAcao('A conta, as parcelas e as despesas já pagas vinculadas serão removidas.', { titulo: 'Excluir conta e parcelas', botao: 'Excluir' })) return;
-  try { await api('/contas-pagar/' + id, { method: 'DELETE' }); toast('Conta excluída.'); carregarContas('pagar'); }
+  try { await api('/contas-pagar/' + id, { method: 'DELETE' }); toast('Conta excluída.'); carregarContas(); }
   catch (e) { toast(e.message, true); }
 };
 
-/* ===================== CONTAS ===================== */
-$$('[data-conta]').forEach(b => b.addEventListener('click', () => {
-  $$('[data-conta]').forEach(x => x.classList.remove('ativo')); b.classList.add('ativo');
-  carregarContas(b.dataset.conta);
-}));
-
-async function carregarContas(modo) {
-  modo = modo || ($('[data-conta].ativo')?.dataset.conta) || 'pagar';
-  $('#painel-contas-pagar').hidden = modo !== 'pagar';
-  $('#painel-contas-receber').hidden = modo !== 'receber';
-  if (modo === 'pagar') return carregarContasPagar();
-  const { ano, mes } = periodoAtual();
-  const d = await api('/contas?' + new URLSearchParams({ modo, ano, ...(mes ? { mes } : {}) }));
-  $('#contas-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">💰 Total a receber</div><div class="valor">${BRL(d.total)}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">⏰ Contas em atraso</div><div class="valor">${d.atrasadas}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">📋 Títulos pendentes</div><div class="valor">${d.contas.length}</div></div>`;
-  $('#tabela-contas tbody').innerHTML = d.contas.map(c => `
-    <tr><td>${fmtData(c.vencimento || c.data)}</td><td><strong>${esc(c.descricao)}</strong></td>
-    <td>${esc(c.categoria_nome || '—')}</td>
-    <td><span class="tag ${c.atrasada ? 'atrasada' : 'pendente'}">${c.atrasada ? 'atrasada' : 'pendente'}</span></td>
-    <td class="valor-rec">${BRL(c.valor)}</td>
-    <td><button class="btn btn-primario" style="padding:6px 12px" data-acao="baixarConta" data-id="${c.id}">Marcar recebido</button></td></tr>`).join('')
-    || '<tr><td colspan="6" style="text-align:center;color:#6b7d6f">Nenhuma conta pendente. 🎉</td></tr>';
-}
-
-// Abre o modal de transação pré-configurado para registrar uma conta a receber
-$('#btn-nova-conta-receber').addEventListener('click', () => {
-  abrirModalPreConfigurado('receita', 'Nova conta a receber');
-});
-
-function abrirModalPreConfigurado(tipo, titulo) {
-  abrirModal(null);
-  $('#modal-titulo').textContent = titulo;
-  $('#tr-tipo').value = tipo;
-  $('#tr-status').value = 'pendente';
-  sincronizarCategorias();
-}
-window.baixarConta = async id => {
-  try {
-    await api('/transacoes/' + id + '/pagar', { method: 'PATCH' });
-    toast('Conta recebida! Valor lançado nos relatórios.'); await carregarContas();
-  } catch (e) { toast(e.message, true); }
-};
+/* ===================== CONTAS A PAGAR ===================== */
+async function carregarContas() { return carregarContasPagar(); }
 
 /* ===================== RESULTADOS ===================== */
 async function carregarResultados() {
-  const ano = Number(periodoAtual().ano);
-  const r = await api('/resultados?ano=' + ano);
-  const ultimo = r.serie[r.serie.length - 1];
+  const { ano: anoTexto, mes } = periodoAtual();
+  const ano = Number(anoTexto);
+  const params = new URLSearchParams({ ano: anoTexto });
+  if (mes) params.set('mes', mes);
+  const r = await api('/resultados?' + params);
   const { [ano - 1]: anoAnt, [ano]: anoAt } = r.anual;
+  const resumo = r.resumoPeriodo;
+  const periodoRotulo = mes ? `${MESES[Number(mes) - 1]} de ${ano}` : `Ano de ${ano}`;
+  const variacao = resumo.variacaoReceitas == null ? '—' : `${resumo.variacaoReceitas >= 0 ? '▲' : '▼'} ${Math.abs(resumo.variacaoReceitas).toFixed(1)}%`;
   $('#res-resultados').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">📈 Margem do último mês</div><div class="valor">${ultimo ? ultimo.margem.toFixed(1) + '%' : '—'}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">🗓️ Receitas ${ano}</div><div class="valor valor-rec">${BRL(anoAt?.receitas || 0)}</div></div>
-    <div class="card card-resumo vermelho"><div class="rotulo">🗓️ Despesas ${ano}</div><div class="valor valor-des">${BRL(anoAt?.despesas || 0)}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">↔️ Variação de receitas (ano)</div><div class="valor">${anoAnt?.receitas ? ((anoAt.receitas - anoAnt.receitas) / anoAnt.receitas * 100).toFixed(1) + '%' : '—'}</div></div>`;
+    <div class="card card-resumo"><div class="rotulo">📈 Margem de ${periodoRotulo}</div><div class="valor">${resumo.margem == null ? '—' : resumo.margem.toFixed(1) + '%'}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">🗓️ Receitas no período</div><div class="valor valor-rec">${BRL(resumo.receitas)}</div></div>
+    <div class="card card-resumo vermelho"><div class="rotulo">🗓️ Despesas no período</div><div class="valor valor-des">${BRL(resumo.despesas)}</div></div>
+    <div class="card card-resumo azul"><div class="rotulo">↔️ Variação de receitas vs. mesmo período anterior</div><div class="valor">${variacao}</div></div>`;
 
   const chaves = r.serie.map(s => rotuloMes(s.mes));
   graficos.desemp?.destroy();
@@ -1174,11 +1160,12 @@ document.addEventListener('click', event => {
   if (!button) return;
   const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
-    realizarProj: window.realizarProj, excluirProj: window.excluirProj, baixarConta: window.baixarConta };
+    realizarProj: window.realizarProj, excluirProj: window.excluirProj };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
     duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
-    excluirSilagem: window.excluirSilagem, excluirPlantio: window.excluirPlantio, excluirCheck: window.excluirCheck };
+    excluirSilagem: window.excluirSilagem, excluirPlantio: window.excluirPlantio,
+    editarCheck: window.editarCheck, excluirCheck: window.excluirCheck };
   if (button.dataset.acao === 'toggleCheck')
     return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));
   const action = actions[button.dataset.acao] || actions2[button.dataset.acao];

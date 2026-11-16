@@ -4,7 +4,6 @@ const path = require('path');
 const compression = require('compression');
 const cookieParser = require('cookie-parser');
 const { pool } = require('./db');
-const { limparChecklistExpirado } = require('./db/init');
 const { prepararBanco } = require('./db/auto-init');
 const app = express();
 app.disable('x-powered-by');
@@ -25,7 +24,7 @@ app.use((req, res, next) => {
 // suspendam o processamento quando não há uso real, preservando a franquia.
 app.get('/live', (req, res) => res.json({ status: 'ok' }));
 app.get('/health', async (req, res) => {
-  try { await pool.query('SELECT 1'); limparChecklistExpirado().catch(() => {}); res.json({ status: 'ok', database: 'ok' }); }
+  try { await pool.query('SELECT 1'); res.json({ status: 'ok', database: 'ok' }); }
   catch { res.status(503).json({ status: 'unavailable', database: 'unavailable' }); }
 });
 app.use('/api/auth', require('./routes/auth'));

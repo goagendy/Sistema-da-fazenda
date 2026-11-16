@@ -11,14 +11,8 @@ for (const method of ['get', 'post', 'delete']) {
 }
 router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 
-// Limpeza automática: itens marcados como feitos há mais de 1 dia são apagados do banco
-async function limparExpirados() {
-  await pool.query("DELETE FROM checklist WHERE feito = true AND feito_em < now() - interval '1 day'");
-}
-
-// GET /api/checklist — pendentes + feitos (ainda dentro do prazo de 1 dia)
+// GET /api/checklist — histórico permanente dos itens existentes
 router.get('/', async (req, res) => {
-  await limparExpirados();
   const { rows } = await pool.query(
     'SELECT * FROM checklist WHERE usuario_id=$1 ORDER BY feito ASC, id DESC', [req.usuario.id]);
   res.json({ itens: rows });
@@ -33,12 +27,19 @@ router.post('/', async (req, res) => {
   res.status(201).json(m);
 });
 
-// PATCH /api/checklist/:id — marcar como feito (fica arquivado por 1 dia) ou reabrir
+// PATCH /api/checklist/:id — marcar como feito ou reabrir
 router.patch('/:id', async (req, res) => {
-  const feito = !!(req.body && req.body.feito);
+  const b = req.body || {};
+  const alterarFeito = Object.hasOwn(b, 'feito');
+  const alterarTitulo = Object.hasOwn(b, 'titulo');
+  if ((!alterarFeito && !alterarTitulo) || (alterarFeito && typeof b.feito !== 'boolean') ||
+    (alterarTitulo && !v.text(b.titulo, 200)))
+    return res.status(400).json({ erro: 'Informe um título válido ou o estado do item.' });
+  const feito = alterarFeito ? b.feito : null;
+  const titulo = alterarTitulo ? b.titulo.trim() : null;
   const { rows } = await pool.query(
-    'UPDATE checklist SET feito=$1, feito_em = CASE WHEN $1 THEN now() ELSE NULL END, expira_em = CASE WHEN $1 THEN now() + interval \'1 day\' ELSE NULL END WHERE id=$2 AND usuario_id=$3 RETURNING *',
-    [feito, req.params.id, req.usuario.id]);
+    'UPDATE checklist SET titulo=COALESCE($1,titulo), feito=COALESCE($2,feito), feito_em=CASE WHEN $2 IS NULL THEN feito_em WHEN $2 THEN now() ELSE NULL END, expira_em=NULL WHERE id=$3 AND usuario_id=$4 RETURNING *',
+    [titulo, feito, req.params.id, req.usuario.id]);
   if (!rows[0]) return res.status(404).json({ erro: 'Item não encontrado.' });
   res.json(rows[0]);
 });

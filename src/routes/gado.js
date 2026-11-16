@@ -75,6 +75,21 @@ router.post('/', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const chave = req.get('Idempotency-Key');
+    if (chave && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(chave)) {
+      await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Chave de operação inválida.' });
+    }
+    if (chave) {
+      await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [req.usuario.id, chave]);
+      const { rows: [existente] } = await client.query('SELECT * FROM mov_gado WHERE usuario_id=$1 AND chave_idempotencia=$2', [req.usuario.id, chave]);
+      if (existente) {
+        const mesmoPedido = existente.tipo === b.tipo && existente.descricao === b.descricao.trim() &&
+          Number(existente.quantidade) === Number(b.quantidade) && Number(existente.valor) === valor &&
+          String(existente.data).slice(0, 10) === b.data;
+        if (!mesmoPedido) { await client.query('ROLLBACK'); return res.status(409).json({ erro: 'Chave já utilizada em outro movimento.' }); }
+        await client.query('COMMIT'); return res.status(200).json(existente);
+      }
+    }
     let transacaoId = null;
     if (b.tipo === 'venda' && valor > 0) {
       const catId = await categoriaGado(client);
@@ -98,12 +113,12 @@ router.post('/', async (req, res) => {
     localId = l.id;
   }
   const { rows: [m] } = await client.query(
-      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id,sexo,categoria)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO mov_gado (usuario_id,transacao_id,tipo,descricao,quantidade,peso_medio_arrobas,valor,parceiro,data,observacoes,local_id,sexo,categoria,chave_idempotencia)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [req.usuario.id, transacaoId, b.tipo, b.descricao.trim(), Number(b.quantidade),
       b.peso_medio_arrobas ? Number(b.peso_medio_arrobas) : null,
       valor, b.parceiro || null, b.data, b.observacoes || null, localId,
-      b.sexo || 'nao_informado', b.categoria || 'nao_informada']);
+      b.sexo || 'nao_informado', b.categoria || 'nao_informada', chave || null]);
     await client.query('COMMIT');
     res.status(201).json(m);
   } catch (e) { await client.query('ROLLBACK'); throw e; }
