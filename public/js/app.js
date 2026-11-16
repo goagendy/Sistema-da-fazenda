@@ -13,6 +13,38 @@ const valorBR = v => {
     : texto.replace(/\./g, '');
   return Number(normalizado);
 };
+function aplicarMascaraNumerica(campo, finalizar = false) {
+  if (!campo?.dataset?.numFormat) return;
+  const tipo = campo.dataset.numFormat;
+  const casas = tipo === 'moeda' ? 2 : tipo === 'decimal' ? 3 : 0;
+  const antes = campo.value.slice(0, campo.selectionStart ?? campo.value.length);
+  const digitosAntes = (antes.match(/\d/g) || []).length;
+  const texto = campo.value.replace(/[^\d,]/g, '');
+  let separador = texto.indexOf(',');
+  if (!casas) separador = -1;
+  let inteiro = separador < 0 ? texto : texto.slice(0, separador);
+  let decimal = separador < 0 ? '' : texto.slice(separador + 1).replace(/,/g, '').slice(0, casas);
+  if (!casas) inteiro = texto.replace(/,/g, '');
+  inteiro = inteiro.replace(/^0+(?=\d)/, '');
+  if (tipo === 'moeda' && finalizar && inteiro && separador < 0) decimal = '00';
+  const agrupado = inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  campo.value = agrupado + (separador >= 0 || (tipo === 'moeda' && finalizar && inteiro) ? `,${decimal}` : '');
+  if (typeof campo.setSelectionRange === 'function') {
+    let pos = campo.value.length, vistos = 0;
+    for (let i = 0; i < campo.value.length; i++) {
+      if (/\d/.test(campo.value[i])) vistos++;
+      if (vistos >= digitosAntes) { pos = i + 1; break; }
+    }
+    if (antes.includes(',') && campo.value.includes(',')) {
+      const casasAntes = (antes.split(',')[1].match(/\d/g) || []).length;
+      pos = campo.value.indexOf(',') + 1 + casasAntes;
+    }
+    campo.setSelectionRange(pos, pos);
+  }
+}
+document.addEventListener('input', e => aplicarMascaraNumerica(e.target));
+document.addEventListener('change', e => aplicarMascaraNumerica(e.target, true));
+document.addEventListener('focusout', e => aplicarMascaraNumerica(e.target, true));
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const fmtData = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
 
@@ -322,7 +354,7 @@ function abrirModal(id) {
     if (!t) return;
     $('#tr-tipo').value = t.tipo; sincronizarCategorias();
     $('#tr-cat').value = t.categoria_id || '';
-    $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor;
+    $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor; aplicarMascaraNumerica($('#tr-valor'));
     $('#tr-data').value = t.data.slice(0, 10); $('#tr-venc').value = t.vencimento ? t.vencimento.slice(0, 10) : '';
     $('#tr-status').value = t.status; $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
   } else {
@@ -346,7 +378,7 @@ async function salvarTransacao(e) {
   e.preventDefault();
   const corpo = {
     tipo: $('#tr-tipo').value, categoria_id: $('#tr-cat').value || null,
-    descricao: $('#tr-desc').value, valor: $('#tr-valor').value,
+    descricao: $('#tr-desc').value, valor: valorBR($('#tr-valor').value),
     data: $('#tr-data').value, vencimento: $('#tr-venc').value || null,
     status: $('#tr-status').value, forma_pagamento: $('#tr-forma').value,
     observacoes: $('#tr-obs').value || null
@@ -374,7 +406,7 @@ window.duplicarTrans = id => {
   $('#modal-titulo').textContent = 'Duplicar transação';
   $('#tr-tipo').value = t.tipo; sincronizarCategorias();
   $('#tr-cat').value = t.categoria_id || '';
-  $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor;
+  $('#tr-desc').value = t.descricao; $('#tr-valor').value = t.valor; aplicarMascaraNumerica($('#tr-valor'));
   $('#tr-data').value = new Date().toISOString().slice(0, 10); // data = hoje
   $('#tr-venc').value = ''; $('#tr-status').value = 'pago';
   $('#tr-forma').value = t.forma_pagamento; $('#tr-obs').value = t.observacoes || '';
@@ -517,7 +549,7 @@ $('#btn-orc-salvar').addEventListener('click', async () => {
     await api('/planejamento/orcamentos', {
       method: 'POST', body: {
         categoria_id: $('#orc-cat').value, ano: parseInt(ano), mes: parseInt(mes) || new Date().getMonth() + 1,
-        valor_limite: $('#orc-valor').value
+        valor_limite: valorBR($('#orc-valor').value)
       }
     });
     $('#orc-valor').value = ''; toast('Orçamento salvo!'); carregarPlanejamento();
@@ -533,8 +565,8 @@ $('#form-meta').addEventListener('submit', async e => {
   try {
     await api('/planejamento/metas', {
       method: 'POST', body: {
-        titulo: $('#meta-titulo').value, valor_alvo: $('#meta-alvo').value,
-        valor_atual: $('#meta-atual').value || 0, prazo: $('#meta-prazo').value || null
+        titulo: $('#meta-titulo').value, valor_alvo: valorBR($('#meta-alvo').value),
+        valor_atual: valorBR($('#meta-atual').value), prazo: $('#meta-prazo').value || null
       }
     });
     e.target.reset(); toast('Meta criada!'); carregarPlanejamento();
@@ -566,7 +598,7 @@ $('#form-proj').addEventListener('submit', async e => {
   try {
     await api('/planejamento/projetadas', {
       method: 'POST', body: {
-        descricao: $('#proj-desc').value, valor: $('#proj-valor').value,
+        descricao: $('#proj-desc').value, valor: valorBR($('#proj-valor').value),
         data_prevista: $('#proj-data').value, categoria_id: $('#proj-cat').value || null
       }
     });
@@ -678,9 +710,9 @@ $('#form-gado').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await api('/gado', { method: 'POST', body: {
-      tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: $('#gado-qtd').value,
+      tipo: tipoMovGado, descricao: $('#gado-desc').value, quantidade: valorBR($('#gado-qtd').value),
       sexo: $('#gado-sexo').value, categoria: $('#gado-categoria').value,
-      peso_medio_arrobas: $('#gado-peso').value || null, valor: valorBR($('#gado-valor').value),
+      peso_medio_arrobas: $('#gado-peso').value ? valorBR($('#gado-peso').value) : null, valor: valorBR($('#gado-valor').value),
       data: $('#gado-data').value, parceiro: $('#gado-parceiro').value.trim() || null,
       forma_pagamento: $('#gado-forma').value, observacoes: $('#gado-obs').value || null,
       local_id: $('#gado-local').value || null
@@ -750,7 +782,7 @@ async function carregarGado() {
   });
   // atualiza selects de local (modal gado + silagem)
   const opts = '<option value="">— sem local —</option>' + pl.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
-  for (const sel of [$('#gado-local'), $('#sil-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
+  for (const sel of [$('#gado-local'), $('#sil-local'), $('#plantio-local')]) { const v = sel.value; sel.innerHTML = opts; sel.value = v; }
   const TAGS = { entrada: '<span class="tag pago">entrada</span>', venda: '<span class="tag atrasada">venda</span>', saida: '<span class="tag cancelado">saída</span>' };
   // filtros do histórico (tipo e ano)
   const fTipo = $('#filtro-tipo-gado').value, fAno = $('#filtro-ano-gado').value;
@@ -816,7 +848,8 @@ function renderRelatorioGado() {
 }
 
 /* ===================== SILAGEM ===================== */
-const SIL_TAGS = { colheita: '<span class="tag pago">colheita</span>', producao: '<span class="tag pago">produção</span>', uso: '<span class="tag atrasada">uso</span>', perda: '<span class="tag cancelado">perda</span>' };
+const SIL_TAGS = { colheita: '<span class="tag pago">colheita</span>', producao: '<span class="tag pago">produção</span>', uso: '<span class="tag atrasada">uso</span>', perda: '<span class="tag cancelado">perda</span>', plantio: '<span class="tag pago">plantio</span>' };
+const UNIDADES_PLANTIO = { hectares: 'ha', kg: 'kg', sacos: 'sacos', mudas: 'mudas', metros: 'm' };
 
 async function carregarSilagem() {
   const d = await api('/silagem');
@@ -826,8 +859,18 @@ async function carregarSilagem() {
     <div class="card card-resumo"><div class="rotulo">🌾 Silagem em estoque</div><div class="valor">${fmtT(r.estoque_t)}</div><div class="detalhe">${r.estoque_kg.toLocaleString('pt-BR')} kg</div></div>
     <div class="card card-resumo dourado"><div class="rotulo">📦 Sacos em estoque</div><div class="valor">${r.sacos_estoque.toLocaleString('pt-BR')}</div><div class="detalhe">${r.sacos_produzidos.toLocaleString('pt-BR')} produzidos · ${r.sacos_usados.toLocaleString('pt-BR')} usados</div></div>
     <div class="card card-resumo azul"><div class="rotulo">🐄 Total produzido</div><div class="valor">${fmtT(r.produzido_t)}</div><div class="detalhe">Usado: ${fmtT(r.usado_t)}</div></div>
-    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas & custo</div><div class="valor">${fmtT(r.perdido_t)}</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}${r.custo_por_tonelada ? ` · ${BRL(r.custo_por_tonelada)}/t` : ''}</div></div>`;
-  $('#tabela-silagem tbody').innerHTML = d.registros.length ? d.registros.map(s => {
+    <div class="card card-resumo vermelho"><div class="rotulo">⚠️ Perdas & custo</div><div class="valor">${fmtT(r.perdido_t)}</div><div class="detalhe">Custo total: ${BRL(r.custo_total)}${r.custo_por_tonelada ? ` · ${BRL(r.custo_por_tonelada)}/t` : ''}</div></div>
+    <div class="card card-resumo dourado"><div class="rotulo">🌱 Investimento em plantios</div><div class="valor">${BRL(r.investimento_plantios || 0)}</div></div>`;
+  const linhasSilagem = [
+    ...d.registros.map(s => ({ ...s, registroPlantio: false })),
+    ...(d.plantios || []).map(p => ({ ...p, evento: 'plantio', tipo: p.cultura, registroPlantio: true }))
+  ].sort((a, b) => String(b.data).localeCompare(String(a.data)) || Number(b.id) - Number(a.id));
+  $('#tabela-silagem tbody').innerHTML = linhasSilagem.length ? linhasSilagem.map(s => {
+    if (s.registroPlantio) return `
+    <tr><td>${fmtData(s.data)}</td><td>${SIL_TAGS.plantio}</td><td><strong>${esc(s.tipo)}</strong>${s.observacoes ? `<small><br>${esc(s.observacoes)}</small>` : ''}</td>
+    <td>${esc(s.local_nome || '—')}</td><td>${Number(s.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${UNIDADES_PLANTIO[s.unidade] || esc(s.unidade)}</td><td>—</td><td>—</td>
+    <td class="valor-des">${Number(s.investimento) > 0 ? BRL(s.investimento) : '—'}</td>
+    <td><button class="btn btn-perigo" data-acao="excluirPlantio" data-id="${s.id}">Excluir</button></td></tr>`;
     const kg = s.peso_kg != null ? Number(s.peso_kg) : (s.sacos && s.kg_por_saco ? s.sacos * s.kg_por_saco : null);
     return `
     <tr><td>${fmtData(s.data)}</td><td>${SIL_TAGS[s.evento]}</td><td><strong>${esc(s.tipo)}</strong>${s.observacoes ? `<small><br>${esc(s.observacoes)}</small>` : ''}</td>
@@ -843,7 +886,7 @@ async function carregarSilagem() {
 
 // conversão ao vivo: sacos × kg/saco → toneladas
 function silAtualizarConversao() {
-  const sacos = Number($('#sil-sacos').value), kg = Number($('#sil-kg').value);
+  const sacos = valorBR($('#sil-sacos').value), kg = valorBR($('#sil-kg').value);
   const el = $('#sil-conversao');
   if (sacos > 0 && kg > 0) el.innerHTML = `✅ <strong>${sacos} sacos × ${kg} kg = <span class="valor-rec">${((sacos * kg) / 1000).toFixed(2).replace('.', ',')} toneladas</span></strong> (calculado automaticamente)`;
   else el.textContent = 'Preencha sacos + kg/saco (a tonelada é calculada sozinha) ou informe toneladas direto.';
@@ -863,17 +906,40 @@ $('#form-silagem').addEventListener('submit', async e => {
   try {
     await api('/silagem', { method: 'POST', body: {
       evento: $('#sil-evento').value, tipo: $('#sil-tipo').value,
-      sacos: $('#sil-sacos').value || null, kg_por_saco: $('#sil-kg').value || null,
-      quantidade_toneladas: $('#sil-qtd').value || null,
-      custo: $('#sil-custo').value || 0, data: $('#sil-data').value, local_id: $('#sil-local').value || null,
+      sacos: $('#sil-sacos').value ? valorBR($('#sil-sacos').value) : null, kg_por_saco: $('#sil-kg').value ? valorBR($('#sil-kg').value) : null,
+      quantidade_toneladas: $('#sil-qtd').value ? valorBR($('#sil-qtd').value) : null,
+      custo: valorBR($('#sil-custo').value), data: $('#sil-data').value, local_id: $('#sil-local').value || null,
       observacoes: $('#sil-obs').value || null
     } });
     $('#modal-silagem').close(); toast('Silagem registrada!'); carregarSilagem();
   } catch (err) { toast(err.message, true); }
 });
+$('#btn-novo-plantio').addEventListener('click', () => {
+  $('#form-plantio').reset();
+  $('#plantio-data').value = new Date().toISOString().slice(0, 10);
+  $('#modal-plantio').showModal();
+});
+$('#btn-cancelar-plantio').addEventListener('click', () => $('#modal-plantio').close());
+$('#form-plantio').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/silagem/plantios', { method: 'POST', body: {
+      cultura: $('#plantio-cultura').value, quantidade: valorBR($('#plantio-quantidade').value),
+      unidade: $('#plantio-unidade').value, data: $('#plantio-data').value,
+      investimento: valorBR($('#plantio-investimento').value), local_id: $('#plantio-local').value || null,
+      observacoes: $('#plantio-obs').value || null
+    } });
+    $('#modal-plantio').close(); toast('Plantio registrado!'); carregarSilagem();
+  } catch (err) { toast(err.message, true); }
+});
 window.excluirSilagem = async id => {
   if (!await confirmarAcao('Este registro de silagem será removido.', { titulo: 'Excluir registro', botao: 'Excluir' })) return;
   try { await api('/silagem/' + id, { method: 'DELETE' }); toast('Registro excluído.'); carregarSilagem(); }
+  catch (err) { toast(err.message, true); }
+};
+window.excluirPlantio = async id => {
+  if (!await confirmarAcao('Este registro de plantio será removido.', { titulo: 'Excluir plantio', botao: 'Excluir' })) return;
+  try { await api('/silagem/plantios/' + id, { method: 'DELETE' }); toast('Plantio excluído.'); carregarSilagem(); }
   catch (err) { toast(err.message, true); }
 };
 
@@ -960,8 +1026,8 @@ $('#form-conta').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await api('/contas-pagar', { method: 'POST', body: {
-      titulo: $('#cp-titulo').value, valor_total: $('#cp-valor').value,
-      parcelas: $('#cp-parcelas').value, primeiro_vencimento: $('#cp-venc').value,
+      titulo: $('#cp-titulo').value, valor_total: valorBR($('#cp-valor').value),
+      parcelas: valorBR($('#cp-parcelas').value), primeiro_vencimento: $('#cp-venc').value,
       local: $('#cp-local').value.trim() || null, forma: $('#cp-forma').value,
       observacoes: $('#cp-obs').value || null
     } });
@@ -1112,7 +1178,7 @@ document.addEventListener('click', event => {
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
     duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,
-    excluirSilagem: window.excluirSilagem, excluirCheck: window.excluirCheck };
+    excluirSilagem: window.excluirSilagem, excluirPlantio: window.excluirPlantio, excluirCheck: window.excluirCheck };
   if (button.dataset.acao === 'toggleCheck')
     return Promise.resolve(window.toggleCheck(Number(button.dataset.id), button, button.dataset.feito === '1')).catch(e => toast(e.message, true));
   const action = actions[button.dataset.acao] || actions2[button.dataset.acao];

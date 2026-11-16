@@ -12,15 +12,19 @@ for (const method of ['get', 'post', 'delete']) {
 router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 
 const EVENTOS = ['colheita', 'producao', 'uso', 'perda'];
+const UNIDADES_PLANTIO = ['hectares', 'kg', 'sacos', 'mudas', 'metros'];
 
 // GET /api/silagem — lista registros + resumo premium:
 // estoque em toneladas/kg, sacos produzidos/usados e custo por tonelada
 router.get('/', async (req, res) => {
   const uid = req.usuario.id;
-  const { rows } = await pool.query(
+  const [{ rows }, { rows: plantios }] = await Promise.all([pool.query(
     `SELECT s.*, l.nome AS local_nome FROM silagem s
      LEFT JOIN locais_rebanho l ON l.id = s.local_id
-     WHERE s.usuario_id=$1 ORDER BY s.data DESC, s.id DESC`, [uid]);
+     WHERE s.usuario_id=$1 ORDER BY s.data DESC, s.id DESC`, [uid]),
+    pool.query(`SELECT p.*, l.nome AS local_nome FROM plantios p
+      LEFT JOIN locais_rebanho l ON l.id = p.local_id
+      WHERE p.usuario_id=$1 ORDER BY p.data DESC, p.id DESC`, [uid])]);
   const resumo = {
     produzido_t: 0, usado_t: 0, perdido_t: 0, estoque_t: 0, estoque_kg: 0,
     sacos_produzidos: 0, sacos_usados: 0, sacos_estoque: 0, custo_total: 0, custo_por_tonelada: null
@@ -37,7 +41,31 @@ router.get('/', async (req, res) => {
   resumo.estoque_kg = Math.round(resumo.estoque_t * 1000);
   resumo.sacos_estoque = resumo.sacos_produzidos - resumo.sacos_usados;
   resumo.custo_por_tonelada = resumo.produzido_t > 0 ? resumo.custo_total / resumo.produzido_t : null;
-  res.json({ registros: rows, resumo });
+  resumo.investimento_plantios = plantios.reduce((total, p) => total + Number(p.investimento), 0);
+  res.json({ registros: rows, plantios, resumo });
+});
+
+router.post('/plantios', async (req, res) => {
+  const b = req.body || {};
+  const quantidade = Number(b.quantidade);
+  const investimento = b.investimento == null || b.investimento === '' ? 0 : Number(b.investimento);
+  if (!v.text(b.cultura, 60) || !(quantidade > 0) || quantidade > 999999999.999 || !Number.isFinite(quantidade) || !/^\d+(\.\d{1,3})?$/.test(String(quantidade)) ||
+    !UNIDADES_PLANTIO.includes(b.unidade) || !v.date(b.data) ||
+    !Number.isFinite(investimento) || investimento < 0 || !v.money(investimento, true) ||
+    (b.local_id != null && b.local_id !== '' && !v.integer(b.local_id)) ||
+    (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)))
+    return res.status(400).json({ erro: 'Dados de plantio inválidos. Informe cultura, quantidade, unidade e data.' });
+  let localId = null;
+  if (b.local_id) {
+    const { rows } = await pool.query('SELECT id FROM locais_rebanho WHERE id=$1 AND usuario_id=$2', [b.local_id, req.usuario.id]);
+    if (!rows[0]) return res.status(400).json({ erro: 'Local inválido.' });
+    localId = rows[0].id;
+  }
+  const { rows: [p] } = await pool.query(
+    `INSERT INTO plantios (usuario_id,local_id,cultura,quantidade,unidade,investimento,data,observacoes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [req.usuario.id, localId, b.cultura.trim(), quantidade, b.unidade, investimento, b.data, b.observacoes || null]);
+  res.status(201).json(p);
 });
 
 // POST /api/silagem
@@ -68,6 +96,12 @@ router.post('/', async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [req.usuario.id, localId, b.tipo.trim(), b.evento, toneladas, sacos, kgPorSaco, custo, b.data, b.observacoes || null]);
   res.status(201).json(m);
+});
+
+router.delete('/plantios/:id', async (req, res) => {
+  const { rowCount } = await pool.query('DELETE FROM plantios WHERE id=$1 AND usuario_id=$2', [req.params.id, req.usuario.id]);
+  if (!rowCount) return res.status(404).json({ erro: 'Plantio não encontrado.' });
+  res.json({ ok: true });
 });
 
 router.delete('/:id', async (req, res) => {

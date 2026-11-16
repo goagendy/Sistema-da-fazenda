@@ -158,6 +158,20 @@ CREATE TABLE IF NOT EXISTS silagem (
 );
 CREATE INDEX IF NOT EXISTS idx_silagem_usuario_data ON silagem(usuario_id, data);
 
+CREATE TABLE IF NOT EXISTS plantios (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  local_id INTEGER REFERENCES locais_rebanho(id) ON DELETE SET NULL,
+  cultura VARCHAR(60) NOT NULL,
+  quantidade NUMERIC(12,3) NOT NULL CHECK (quantidade > 0),
+  unidade VARCHAR(20) NOT NULL DEFAULT 'hectares' CHECK (unidade IN ('hectares','kg','sacos','mudas','metros')),
+  investimento NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (investimento >= 0),
+  data DATE NOT NULL,
+  observacoes TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_plantios_usuario_data ON plantios(usuario_id, data);
+
 CREATE TABLE IF NOT EXISTS checklist (
   id SERIAL PRIMARY KEY,
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,

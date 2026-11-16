@@ -162,7 +162,7 @@
         <div id="aba-orcamentos" class="aba ativo">
           <div class="barra-acoes">
             <select id="orc-cat"></select>
-            <input type="number" id="orc-valor" placeholder="Valor limite (R$)" min="0" step="0.01">
+            <input type="text" id="orc-valor" data-num-format="moeda" inputmode="decimal" placeholder="Valor limite (R$)">
             <button class="btn btn-primario" id="btn-orc-salvar">Salvar orçamento</button>
           </div>
           <div class="card" id="lista-orcamentos"></div>
@@ -171,8 +171,8 @@
         <div id="aba-metas" class="aba">
           <form id="form-meta" class="barra-acoes form-linha">
             <input type="text" id="meta-titulo" placeholder="Título da meta" required>
-            <input type="number" id="meta-alvo" placeholder="Valor alvo (R$)" min="1" step="0.01" required>
-            <input type="number" id="meta-atual" placeholder="Guardado (R$)" min="0" step="0.01">
+            <input type="text" id="meta-alvo" data-num-format="moeda" inputmode="decimal" placeholder="Valor alvo (R$)" required>
+            <input type="text" id="meta-atual" data-num-format="moeda" inputmode="decimal" placeholder="Guardado (R$)">
             <input type="date" id="meta-prazo">
             <button class="btn btn-primario">Adicionar meta</button>
           </form>
@@ -182,7 +182,7 @@
         <div id="aba-projetadas" class="aba">
           <form id="form-proj" class="barra-acoes form-linha">
             <input type="text" id="proj-desc" placeholder="Descrição" required>
-            <input type="number" id="proj-valor" placeholder="Valor (R$)" min="1" step="0.01" required>
+            <input type="text" id="proj-valor" data-num-format="moeda" inputmode="decimal" placeholder="Valor (R$)" required>
             <input type="date" id="proj-data" required>
             <select id="proj-cat"></select>
             <button class="btn btn-primario">Adicionar</button>
@@ -206,10 +206,11 @@
         <div class="cards" id="silagem-resumo"></div>
         <div class="barra-acoes">
           <button class="btn btn-primario" id="btn-nova-silagem">+ Registrar silagem</button>
+          <button class="btn btn-dourado" id="btn-novo-plantio">🌱 Registrar plantio</button>
         </div>
         <div class="card tabela-card">
           <table id="tabela-silagem">
-            <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th><th>Local</th><th>Sacos</th><th>Peso</th><th>Equivalente</th><th>Custo (R$)</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th><th>Local</th><th>Quantidade / sacos</th><th>Peso</th><th>Equivalente</th><th>Custo / investimento (R$)</th><th>Ações</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -320,7 +321,7 @@
       </div>
       <label>Descrição<input type="text" id="tr-desc" required maxlength="200"></label>
       <div class="campo-duplo">
-        <label>Valor (R$)<input type="number" id="tr-valor" min="0.01" step="0.01" required></label>
+        <label>Valor (R$)<input type="text" id="tr-valor" data-num-format="moeda" inputmode="decimal" required></label>
         <label>Data<input type="date" id="tr-data" required></label>
       </div>
       <div class="campo-duplo">
@@ -346,8 +347,8 @@
       <h3 id="gado-modal-titulo">Registrar movimento de gado</h3>
       <label>Descrição<input type="text" id="gado-desc" placeholder="Ex.: Compra de 20 bois magros do Sr. João" required maxlength="200"></label>
       <div class="campo-duplo">
-        <label>Cabeças de gado<input type="number" id="gado-qtd" min="1" step="1" required></label>
-        <label>Peso médio (@/cabeça)<input type="number" id="gado-peso" min="0" step="0.1"></label>
+        <label>Cabeças de gado<input type="text" id="gado-qtd" data-num-format="inteiro" inputmode="numeric" required></label>
+        <label>Peso médio (@/cabeça)<input type="text" id="gado-peso" data-num-format="decimal" inputmode="decimal"></label>
       </div>
       <div class="campo-duplo">
         <label>Sexo
@@ -358,7 +359,7 @@
         </label>
       </div>
       <div class="campo-duplo">
-        <label id="lbl-gado-valor">Valor (R$)<input type="text" id="gado-valor" inputmode="decimal" placeholder="Ex.: 130.000,00" autocomplete="off"></label>
+        <label id="lbl-gado-valor">Valor (R$)<input type="text" id="gado-valor" data-num-format="moeda" inputmode="decimal" placeholder="Ex.: 130.000,00" autocomplete="off"></label>
         <label>Data<input type="date" id="gado-data" required></label>
       </div>
       <div class="campo-duplo">
@@ -386,8 +387,8 @@
       <h3>Adicionar conta a pagar</h3>
       <label>Título<input type="text" id="cp-titulo" placeholder="Ex.: Depósito Materiais João" required maxlength="120"></label>
       <div class="campo-duplo">
-        <label>Valor total (R$)<input type="number" id="cp-valor" min="0.01" step="0.01" required></label>
-        <label>Nº de parcelas<input type="number" id="cp-parcelas" min="1" max="120" value="1" required></label>
+        <label>Valor total (R$)<input type="text" id="cp-valor" data-num-format="moeda" inputmode="decimal" required></label>
+        <label>Nº de parcelas<input type="text" id="cp-parcelas" data-num-format="inteiro" inputmode="numeric" value="1" required></label>
       </div>
       <div class="campo-duplo">
         <label>1º vencimento<input type="date" id="cp-venc" required></label>
@@ -415,9 +416,9 @@
         <label>Tipo (milho, sorgo, capim...)<input type="text" id="sil-tipo" required maxlength="60"></label>
       </div>
       <div class="campo-triplo">
-        <label>Sacos<input type="number" id="sil-sacos" min="1" step="1" placeholder="ex.: 200"></label>
-        <label>Kg por saco<input type="number" id="sil-kg" min="0.1" step="0.1" placeholder="ex.: 40"></label>
-        <label>Ou toneladas<input type="number" id="sil-qtd" min="0.01" step="0.01" placeholder="ex.: 8"></label>
+        <label>Sacos<input type="text" id="sil-sacos" data-num-format="inteiro" inputmode="numeric" placeholder="ex.: 200"></label>
+        <label>Kg por saco<input type="text" id="sil-kg" data-num-format="decimal" inputmode="decimal" placeholder="ex.: 40"></label>
+        <label>Ou toneladas<input type="text" id="sil-qtd" data-num-format="decimal" inputmode="decimal" placeholder="ex.: 8"></label>
       </div>
       <p class="campo-dica" id="sil-conversao">Preencha sacos + kg/saco (a tonelada é calculada sozinha) ou informe toneladas direto.</p>
       <div class="campo-duplo">
@@ -428,11 +429,38 @@
       </div>
       <label>Observações<textarea id="sil-obs" rows="2"></textarea></label>
       <div class="campo-duplo">
-        <label>Custo (R$, opcional)<input type="number" id="sil-custo" min="0" step="0.01"></label>
+        <label>Custo (R$, opcional)<input type="text" id="sil-custo" data-num-format="moeda" inputmode="decimal"></label>
       </div>
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar-silagem">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-plantio">
+    <form id="form-plantio" method="dialog">
+      <h3>Registrar plantio</h3>
+      <div class="campo-duplo">
+        <label>O que foi plantado?<input type="text" id="plantio-cultura" maxlength="60" placeholder="Ex.: milho para silagem" required></label>
+        <label>Quantidade<input type="text" id="plantio-quantidade" data-num-format="decimal" inputmode="decimal" placeholder="Ex.: 2,5" required></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Unidade
+          <select id="plantio-unidade"><option value="hectares">Hectares</option><option value="kg">Quilos</option><option value="sacos">Sacos</option><option value="mudas">Mudas</option><option value="metros">Metros</option></select>
+        </label>
+        <label>Data do plantio<input type="date" id="plantio-data" required></label>
+      </div>
+      <div class="campo-duplo">
+        <label>Investimento feito (R$)<input type="text" id="plantio-investimento" data-num-format="moeda" inputmode="decimal" placeholder="Ex.: 5.000,00"></label>
+        <label>Local
+          <select id="plantio-local"><option value="">— sem local —</option></select>
+        </label>
+      </div>
+      <label>Observações<textarea id="plantio-obs" rows="2"></textarea></label>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-cancelar-plantio">Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar plantio</button>
       </div>
     </form>
   </dialog>
@@ -491,7 +519,7 @@
       <span class="modal-selo">VALOR</span>
       <h3 id="modal-valor-titulo">Informar valor</h3>
       <p id="modal-valor-descricao"></p>
-      <label><span id="modal-valor-rotulo">Valor (R$)</span><input type="text" id="modal-valor-campo" inputmode="decimal" placeholder="Ex.: 250,00" required></label>
+      <label><span id="modal-valor-rotulo">Valor (R$)</span><input type="text" id="modal-valor-campo" data-num-format="moeda" inputmode="decimal" placeholder="Ex.: 250,00" required></label>
       <div class="modal-acoes">
         <button type="submit" class="btn" value="cancel" formnovalidate>Cancelar</button>
         <button type="submit" class="btn btn-primario" value="confirm">Continuar</button>
