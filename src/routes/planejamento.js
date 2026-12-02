@@ -64,34 +64,34 @@ router.put('/categorias/:id', async (req, res) => {
   const { nome, tipo, cor } = req.body || {};
   if (!v.text(nome,80) || (tipo !== undefined && !['receita','despesa'].includes(tipo)) ||
       (cor !== undefined && !/^#[0-9a-f]{6}$/i.test(cor)))
-    return res.status(400).json({ erro: 'Informe nome, tipo e cor vÃ¡lidos.' });
+    return res.status(400).json({ erro: 'Informe nome, tipo e cor válidos.' });
   try {
     if (tipo !== undefined) {
       const { rows: [atual] } = await pool.query('SELECT tipo FROM categorias WHERE id=$1', [req.params.id]);
-      if (!atual) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+      if (!atual) return res.status(404).json({ erro: 'Categoria não encontrada.' });
       if (atual.tipo !== tipo) {
         const { rowCount } = await pool.query(
           `SELECT 1 FROM transacoes WHERE categoria_id=$1
            UNION ALL SELECT 1 FROM orcamentos WHERE categoria_id=$1
            UNION ALL SELECT 1 FROM despesas_projetadas WHERE categoria_id=$1 LIMIT 1`, [req.params.id]);
-        if (rowCount) return res.status(409).json({ erro: 'NÃ£o Ã© possÃ­vel mudar o tipo de uma categoria vinculada a movimentaÃ§Ãµes ou planejamento.' });
+        if (rowCount) return res.status(409).json({ erro: 'Não é possível mudar o tipo de uma categoria vinculada a movimentações ou planejamento.' });
       }
     }
     const { rows } = await pool.query(
       `UPDATE categorias SET nome=$1, tipo=coalesce($2,tipo), cor=coalesce($3,cor)
        WHERE id=$4 RETURNING *`,
       [nome.trim(), tipo || null, cor || null, req.params.id]);
-    if (!rows[0]) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+    if (!rows[0]) return res.status(404).json({ erro: 'Categoria não encontrada.' });
     res.json(rows[0]);
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ erro: 'JÃ¡ existe uma categoria com esse nome neste tipo.' });
+    if (e.code === '23505') return res.status(409).json({ erro: 'Já existe uma categoria com esse nome neste tipo.' });
     res.status(500).json({ erro: 'Erro ao atualizar categoria.' });
   }
 });
 
 router.delete('/categorias/:id', async (req, res) => {
   const { rowCount } = await pool.query('DELETE FROM categorias WHERE id=$1', [req.params.id]);
-  if (!rowCount) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+  if (!rowCount) return res.status(404).json({ erro: 'Categoria não encontrada.' });
   res.json({ ok: true });
 });
 

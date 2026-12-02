@@ -428,24 +428,24 @@ $('#form-categoria').addEventListener('submit', async e => {
 $('#btn-cancelar-categoria').addEventListener('click', cancelarEdicaoCategoria);
 window.editarCategoria = id => {
   const categoria = categorias.find(c => c.id === id);
-  if (!categoria) return toast('Categoria nÃ£o encontrada.', true);
+  if (!categoria) return toast('Categoria não encontrada.', true);
   editandoCategoriaId = id;
   $('#categoria-nome').value = categoria.nome;
   $('#categoria-tipo').value = categoria.tipo;
   $('#categoria-cor').value = corSegura(categoria.cor);
-  $('#form-categoria button[type="submit"]').textContent = 'Salvar alteraÃ§Ãµes';
+  $('#form-categoria button[type="submit"]').textContent = 'Salvar alterações';
   $('#btn-cancelar-categoria').hidden = false;
   $('#categoria-nome').focus();
 };
 window.excluirCategoria = async id => {
   const categoria = categorias.find(c => c.id === id);
   if (!categoria || !await confirmarAcao(
-    `A categoria “${categoria.nome}” serÃ¡ excluÃ­da. OrÃ§amentos associados tambÃ©m serÃ£o removidos; transaÃ§Ãµes e despesas projetadas ficarÃ£o sem categoria.`,
+    `A categoria “${categoria.nome}” será excluída. Orçamentos associados também serão removidos; transações e despesas projetadas ficarão sem categoria.`,
     { titulo: 'Excluir categoria', botao: 'Excluir' })) return;
   await api('/planejamento/categorias/' + id, { method: 'DELETE' });
   if (editandoCategoriaId === id) cancelarEdicaoCategoria();
   await preencherCategorias();
-  toast('Categoria excluÃ­da.');
+  toast('Categoria excluída.');
 };
 
 async function carregarTransacoes() {
