@@ -52,6 +52,7 @@ localStorage.removeItem('token'); // Migração: a sessão passa a usar somente 
 let usuario = null;
 let categorias = [];
 let editandoId = null;
+let editandoCategoriaId = null;
 let paginaTrans = 1;
 let filtrosTrans = {};
 let graficos = {};
@@ -78,6 +79,8 @@ function toast(msg, erro = false) {
   const t = $('#toast');
   t.textContent = msg;
   t.className = 'toast' + (erro ? ' erro' : '');
+  t.setAttribute('role', erro ? 'alert' : 'status');
+  t.setAttribute('aria-live', erro ? 'assertive' : 'polite');
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.hidden = true, 3200);
@@ -128,6 +131,9 @@ $('#form-login').addEventListener('submit', async e => {
 
 function sair() {
   localStorage.removeItem('token'); usuario = null;
+  document.body.classList.remove('menu-mobile-aberto');
+  $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
+  definirMenuMobileAberto(false, false);
   $('#app').hidden = true; $('#tela-login').hidden = false;
   Object.values(graficos).forEach(g => g && g.destroy()); graficos = {};
 }
@@ -135,6 +141,28 @@ $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/
 
 /* ---------- Navegação ---------- */
 const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
+function sincronizarNavegacaoMobile(pag) {
+  const atalhos = ['dashboard', 'transacoes', 'relatorios'];
+  $$('#mobile-nav [data-pagina]').forEach(botao => {
+    const ativo = botao.dataset.pagina === pag;
+    botao.classList.toggle('ativo', ativo);
+    if (ativo) botao.setAttribute('aria-current', 'page');
+    else botao.removeAttribute('aria-current');
+  });
+  const menu = $('#mobile-nav-menu');
+  const menuAtivo = !atalhos.includes(pag);
+  menu.classList.toggle('ativo', menuAtivo);
+  if (menuAtivo) menu.setAttribute('aria-current', 'page');
+  else menu.removeAttribute('aria-current');
+}
+function definirMenuMobileAberto(aberto, restaurarFoco = true) {
+  $('#btn-menu').setAttribute('aria-expanded', String(aberto));
+  $('#mobile-nav-menu').setAttribute('aria-expanded', String(aberto));
+  const mobile = window.matchMedia('(max-width: 860px)').matches;
+  document.body.classList.toggle('menu-mobile-aberto', aberto && mobile);
+  if (aberto && mobile) requestAnimationFrame(() => $('#sidebar nav a.ativo')?.focus());
+  else if (restaurarFoco && mobile && $('#sidebar').contains(document.activeElement)) $('#mobile-nav-menu').focus();
+}
 $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   e.preventDefault();
   $$('.sidebar nav a').forEach(x => x.classList.remove('ativo'));
@@ -146,17 +174,29 @@ $$('.sidebar nav a').forEach(a => a.addEventListener('click', e => {
   const icone = { dashboard: '📊', transacoes: '💰', relatorios: '📈', planejamento: '🎯', gado: '🐄', silagem: '🌾', checklist: '✅', contas: '📅', resultados: '🏆' }[pag];
   $('#titulo-pagina').dataset.icone = icone || '';
   $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true;
+  definirMenuMobileAberto(false);
+  sincronizarNavegacaoMobile(pag);
   carregarPagina(pag);
 }));
-$('#btn-menu').addEventListener('click', () => { $('#sidebar').classList.add('aberto'); $('#veu-mobile').hidden = false; });
-$('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true; });
+$$('#mobile-nav [data-pagina]').forEach(botao => botao.addEventListener('click', () => {
+  $(`.sidebar nav a[data-pagina="${botao.dataset.pagina}"]`)?.click();
+}));
+$('#btn-menu').addEventListener('click', () => { $('#sidebar').classList.add('aberto'); $('#veu-mobile').hidden = false; definirMenuMobileAberto(true); });
+$('#mobile-nav-menu').addEventListener('click', () => $('#btn-menu').click());
+$('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remove('aberto'); $('#veu-mobile').hidden = true; definirMenuMobileAberto(false); });
 
 function carregarPagina(pag) {
-  ({
+  const carregadores = {
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
     planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
-  }[pag] || (() => Promise.resolve()))().catch(e => toast(e.message, true));
+  };
+  const pagina = $('#pagina-' + pag);
+  pagina?.setAttribute('aria-busy', 'true');
+  const carregamento = Promise.resolve((carregadores[pag] || (() => Promise.resolve()))())
+    .catch(e => toast(e.message, true))
+    .finally(() => pagina?.removeAttribute('aria-busy'));
   if (pag === 'relatorios') carregarArmazenamento();
+  return carregamento;
 }
 
 /* ---------- Período ---------- */
@@ -193,11 +233,31 @@ async function carregarDashboard() {
   $('#dash-atualizado').textContent = `Atualizado às ${window._dashAtualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 
   $('#cards-resumo').innerHTML = `
-    <div class="card card-resumo"><div class="rotulo">💰 Total de receitas</div><div class="valor valor-rec">${BRL(r.receitas)}</div><div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div></div>
-    <div class="card card-resumo vermelho"><div class="rotulo">💸 Total de despesas</div><div class="valor valor-des">${BRL(r.despesas)}</div><div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div></div>
-    <div class="card card-resumo ${r.saldo >= 0 ? '' : 'vermelho'}"><div class="rotulo">⚖️ Saldo do período</div><div class="valor">${BRL(r.saldo)}</div><div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div></div>
-    <div class="card card-resumo dourado"><div class="rotulo">⏳ Contas a pagar pendentes</div><div class="valor">${r.pendentesQtd}</div><div class="detalhe">Total: ${BRL(r.aPagar)}</div></div>
-    <div class="card card-resumo azul"><div class="rotulo">🐮 Rebanho atual</div><div class="valor">${window._rebanhoCache == null ? '…' : window._rebanhoCache < 0 ? 'Pendente' : `${window._rebanhoCache} cabeças`}</div><div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div></div>`;
+    <div class="card card-resumo kpi-card kpi-receitas">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17 10 11l4 4 6-8"/><path d="M14 7h6v6"/></svg></span><span class="rotulo">Receitas no período</span></div>
+      <div class="valor valor-rec">${BRL(r.receitas)}</div>
+      <div class="detalhe ${r.variacaoReceitas >= 0 ? 'pos' : 'neg'}">${pct(r.variacaoReceitas)}</div>
+    </div>
+    <div class="card card-resumo kpi-card kpi-despesas">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h12l2 3M8 12h8"/><path d="m9 16 2 2 4-4"/></svg></span><span class="rotulo">Despesas no período</span></div>
+      <div class="valor valor-des">${BRL(r.despesas)}</div>
+      <div class="detalhe ${r.variacaoDespesas <= 0 ? 'pos' : 'neg'}">${pct(r.variacaoDespesas)}</div>
+    </div>
+    <div class="card card-resumo kpi-card kpi-saldo">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM8 21h8"/></svg></span><span class="rotulo">Saldo do período</span></div>
+      <div class="valor">${BRL(r.saldo)}</div>
+      <div class="detalhe ${r.saldo >= 0 ? 'pos' : 'neg'}">${r.saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo'}</div>
+    </div>
+    <div class="card card-resumo dourado kpi-card kpi-pendentes">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="rotulo">Contas pendentes</span></div>
+      <div class="valor">${r.pendentesQtd}</div>
+      <div class="detalhe">Total a pagar: ${BRL(r.aPagar)}</div>
+    </div>
+    <div class="card card-resumo azul kpi-card kpi-rebanho">
+      <div class="kpi-topo"><span class="kpi-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10 2 7m18 3 2-3M5 10c0-2 2-4 7-4s7 2 7 4v6c0 2-2 3-4 3H9c-2 0-4-1-4-3z"/><path d="M8 12h.01M16 12h.01M9 16h6"/></svg></span><span class="rotulo">Rebanho atual</span></div>
+      <div class="valor">${window._rebanhoCache == null ? '…' : window._rebanhoCache < 0 ? 'Pendente' : `${window._rebanhoCache} cabeças`}</div>
+      <div class="detalhe">${Number(window._rebanhoCache) < 0 ? 'Faça o inventário inicial' : `Vendas no período: ${BRL(window._rebanhoReceita || 0)}`}</div>
+    </div>`;
 
   $('#lista-pendentes').innerHTML = d.pendentesProximas.length ? d.pendentesProximas.map(t => `
     <div class="linha-item"><div class="info"><strong>${esc(t.descricao)}</strong>
@@ -237,6 +297,35 @@ const opcoesGrafico = (escala = true) => ({
   } : {}
 });
 
+const opcoesDashboardGrafico = () => ({
+  ...opcoesGrafico(),
+  interaction: { mode: 'index', intersect: false },
+  animation: { duration: 450 },
+  plugins: {
+    legend: {
+      position: 'bottom',
+      labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 18, color: '#52665a', font: { size: 11, weight: '600' } }
+    },
+    tooltip: {
+      backgroundColor: '#173c2d', titleColor: '#fff', bodyColor: '#e8f0e9',
+      borderColor: 'rgba(255,255,255,.14)', borderWidth: 1, padding: 12, cornerRadius: 9,
+      callbacks: { label: item => `${item.dataset.label}: ${BRL(item.parsed.y)}` }
+    }
+  },
+  scales: {
+    x: {
+      grid: { display: false },
+      border: { display: false },
+      ticks: { autoSkip: true, maxTicksLimit: 6, minRotation: 0, maxRotation: 0, padding: 10, color: '#78867d', font: { size: 10 } }
+    },
+    y: {
+      border: { display: false, dash: [3, 4] },
+      grid: { color: 'rgba(39,76,53,.08)' },
+      ticks: { color: '#78867d', padding: 8, callback: value => 'R$ ' + Number(value).toLocaleString('pt-BR') }
+    }
+  }
+});
+
 function grafLinha(serie) {
   const { chaves, receitas, despesas } = dadosSerie(serie);
   graficos.linha?.destroy();
@@ -244,18 +333,28 @@ function grafLinha(serie) {
     type: 'line',
     data: {
       labels: chaves.map(rotuloMes), datasets: [
-        { label: 'Receitas', data: receitas, borderColor: '#2e7d32', backgroundColor: 'rgba(46,125,50,.15)', fill: true, tension: .35 },
-        { label: 'Despesas', data: despesas, borderColor: '#c0392b', backgroundColor: 'rgba(192,57,43,.12)', fill: true, tension: .35 }]
+        { label: 'Receitas', data: receitas, borderColor: '#276747', backgroundColor: 'rgba(39,103,71,.10)', fill: true, tension: .35, borderWidth: 2.5, pointRadius: 2, pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderWidth: 2 },
+        { label: 'Despesas', data: despesas, borderColor: '#c2a15c', backgroundColor: 'rgba(194,161,92,.10)', fill: true, tension: .35, borderWidth: 2.5, pointRadius: 2, pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderWidth: 2 }]
     },
-    options: opcoesGrafico()
+    options: opcoesDashboardGrafico()
   });
 }
 function grafCategorias(cats) {
   graficos.cat?.destroy();
   graficos.cat = new Chart($('#graf-categorias'), {
     type: 'doughnut',
-    data: { labels: cats.map(c => c.nome), datasets: [{ data: cats.map(c => c.total), backgroundColor: cats.map(c => c.cor || '#888'), borderWidth: 2, borderColor: '#fdfbf5' }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 14 } } } }
+    data: { labels: cats.map(c => c.nome), datasets: [{ data: cats.map(c => c.total), backgroundColor: cats.map(c => c.cor || '#888'), borderWidth: 3, borderColor: '#fffefa', borderRadius: 4, spacing: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '70%',
+      plugins: {
+        legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: '#52665a', font: { size: 10, weight: '600' } } },
+        tooltip: {
+          backgroundColor: '#173c2d', titleColor: '#fff', bodyColor: '#e8f0e9',
+          borderColor: 'rgba(255,255,255,.14)', borderWidth: 1, padding: 12, cornerRadius: 9,
+          callbacks: { label: item => `${item.label}: ${BRL(item.parsed)}` }
+        }
+      }
+    }
   });
 }
 function grafSaldo(serie) {
@@ -263,8 +362,8 @@ function grafSaldo(serie) {
   graficos.saldo?.destroy();
   graficos.saldo = new Chart($('#graf-saldo'), {
     type: 'bar',
-    data: { labels: chaves.map(rotuloMes), datasets: [{ label: 'Saldo', data: saldos, backgroundColor: saldos.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6 }] },
-    options: opcoesGrafico()
+    data: { labels: chaves.map(rotuloMes), datasets: [{ label: 'Saldo', data: saldos, backgroundColor: saldos.map(v => v >= 0 ? '#347451' : '#a85b4b'), borderRadius: 5, borderSkipped: false, maxBarThickness: 26 }] },
+    options: opcoesDashboardGrafico()
   });
 }
 
@@ -290,20 +389,64 @@ async function preencherCategorias() {
   $('#rel-cat').innerHTML = '<option value="">Todas as categorias</option>' + categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#orc-cat').innerHTML = porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   $('#proj-cat').innerHTML = '<option value="">Sem categoria</option>' + porTipo('despesa').map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
-  $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item"><span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span><span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span></div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
+  $('#lista-categorias').innerHTML = categorias.length ? categorias.map(c => `<div class="linha-item">
+    <span class="pill-cat" style="background:${corSegura(c.cor)}">${esc(c.nome)}</span>
+    <span>${c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span>
+    <div class="acoes-linha">
+      <button type="button" class="btn" title="Editar categoria" aria-label="Editar ${esc(c.nome)}" data-acao="editarCategoria" data-id="${c.id}">Editar</button>
+      <button type="button" class="btn btn-perigo" title="Excluir categoria" aria-label="Excluir ${esc(c.nome)}" data-acao="excluirCategoria" data-id="${c.id}">Excluir</button>
+    </div>
+  </div>`).join('') : '<p>Nenhuma categoria cadastrada.</p>';
+}
+
+function cancelarEdicaoCategoria() {
+  editandoCategoriaId = null;
+  $('#form-categoria').reset();
+  $('#categoria-cor').value = '#2e7d32';
+  $('#form-categoria button[type="submit"]').textContent = 'Adicionar categoria';
+  $('#btn-cancelar-categoria').hidden = true;
 }
 
 $('#form-categoria').addEventListener('submit', async e => {
   e.preventDefault();
   try {
-    await api('/planejamento/categorias', { method: 'POST', body: {
+    const corpo = {
       nome: $('#categoria-nome').value.trim(), tipo: $('#categoria-tipo').value, cor: $('#categoria-cor').value
-    } });
-    e.target.reset(); $('#categoria-cor').value = '#2e7d32';
+    };
+    if (editandoCategoriaId) {
+      await api('/planejamento/categorias/' + editandoCategoriaId, { method: 'PUT', body: corpo });
+      cancelarEdicaoCategoria();
+      toast('Categoria atualizada.');
+    } else {
+      await api('/planejamento/categorias', { method: 'POST', body: corpo });
+      e.target.reset(); $('#categoria-cor').value = '#2e7d32';
+      toast('Categoria adicionada.');
+    }
     await preencherCategorias();
-    toast('Categoria adicionada.');
   } catch (err) { toast(err.message, true); }
 });
+$('#btn-cancelar-categoria').addEventListener('click', cancelarEdicaoCategoria);
+window.editarCategoria = id => {
+  const categoria = categorias.find(c => c.id === id);
+  if (!categoria) return toast('Categoria nÃ£o encontrada.', true);
+  editandoCategoriaId = id;
+  $('#categoria-nome').value = categoria.nome;
+  $('#categoria-tipo').value = categoria.tipo;
+  $('#categoria-cor').value = corSegura(categoria.cor);
+  $('#form-categoria button[type="submit"]').textContent = 'Salvar alteraÃ§Ãµes';
+  $('#btn-cancelar-categoria').hidden = false;
+  $('#categoria-nome').focus();
+};
+window.excluirCategoria = async id => {
+  const categoria = categorias.find(c => c.id === id);
+  if (!categoria || !await confirmarAcao(
+    `A categoria “${categoria.nome}” serÃ¡ excluÃ­da. OrÃ§amentos associados tambÃ©m serÃ£o removidos; transaÃ§Ãµes e despesas projetadas ficarÃ£o sem categoria.`,
+    { titulo: 'Excluir categoria', botao: 'Excluir' })) return;
+  await api('/planejamento/categorias/' + id, { method: 'DELETE' });
+  if (editandoCategoriaId === id) cancelarEdicaoCategoria();
+  await preencherCategorias();
+  toast('Categoria excluÃ­da.');
+};
 
 async function carregarTransacoes() {
   const requestId = ++transacoesRequest;
@@ -318,6 +461,9 @@ async function carregarTransacoes() {
   window._transCache = Object.fromEntries(d.transacoes.map(t => [t.id, t]));
   $('#tabela-trans tbody').innerHTML = d.transacoes.map(linhaTrans).join('') ||
     '<tr><td colspan="7" style="text-align:center;color:#6b7d6f">Nenhuma transação encontrada.</td></tr>';
+  $('#transacoes-cards').innerHTML = d.transacoes.length
+    ? d.transacoes.map(cartaoTrans).join('')
+    : '<p class="transacoes-vazio">Nenhuma transação encontrada.</p>';
   renderPaginacao(d.total, d.pagina, d.porPagina);
 }
 
@@ -335,6 +481,39 @@ function linhaTrans(t) {
       <button title="Duplicar (para lançamentos recorrentes)" data-acao="duplicarTrans" data-id="${t.id}">📋</button>
       <button title="Excluir" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
     </div></td></tr>`;
+}
+
+function cartaoTrans(t) {
+  const rec = t.tipo === 'receita';
+  const statusLabels = { pago: 'Pago', pendente: 'Pendente', cancelado: 'Cancelado' };
+  const statusClasse = ['pago', 'pendente', 'cancelado'].includes(t.status) ? t.status : '';
+  const data = String(t.data || '').slice(0, 10);
+  return `<article class="transacao-card">
+    <div class="transacao-card-topo">
+      <time datetime="${esc(data)}">${fmtData(t.data)}</time>
+      <span class="tag ${statusClasse}">${esc(statusLabels[t.status] || t.status || '—')}</span>
+    </div>
+    <div class="transacao-card-destaque">
+      <h3>${esc(t.descricao)}</h3>
+      <div class="transacao-card-tipo-valor">
+        <span class="transacao-tipo ${rec ? 'entrada' : 'saida'}">${rec ? 'Entrada' : 'Saída'}</span>
+        <strong class="transacao-card-valor valor-${rec ? 'rec' : 'des'}">${rec ? '+' : '−'} ${BRL(t.valor)}</strong>
+      </div>
+    </div>
+    <div class="transacao-card-categoria">
+      <span class="pill-cat" style="background:${corSegura(t.categoria_cor)}">${esc(t.categoria_nome || '—')}</span>
+    </div>
+    <dl class="transacao-card-detalhes">
+      <div><dt>Forma de pagamento</dt><dd>${esc(t.forma_pagamento || '—')}</dd></div>
+      ${t.vencimento ? `<div><dt>Vencimento</dt><dd>${fmtData(t.vencimento)}</dd></div>` : ''}
+    </dl>
+    ${t.observacoes ? `<details class="transacao-card-observacoes"><summary>Observações</summary><p>${esc(t.observacoes)}</p></details>` : ''}
+    <div class="transacao-card-acoes">
+      <button type="button" title="Editar" aria-label="Editar ${esc(t.descricao)}" data-acao="abrirModal" data-id="${t.id}">✏️</button>
+      <button type="button" title="Duplicar (para lançamentos recorrentes)" aria-label="Duplicar ${esc(t.descricao)}" data-acao="duplicarTrans" data-id="${t.id}">📋</button>
+      <button type="button" title="Excluir" aria-label="Excluir ${esc(t.descricao)}" data-acao="excluirTrans" data-id="${t.id}">🗑️</button>
+    </div>
+  </article>`;
 }
 
 function renderPaginacao(total, pag, por) {
@@ -393,6 +572,44 @@ async function salvarTransacao(e) {
   } catch (err) { toast(err.message, true); }
 }
 
+// Importação de planilha de transações (xlsx ou csv)
+$$('#btn-importar, #btn-importar-rel').forEach(btn => btn.addEventListener('click', () => {
+  $('#form-importar').reset();
+  const resultado = $('#imp-resultado'); resultado.hidden = true; resultado.innerHTML = '';
+  $('#btn-imp-enviar').disabled = false;
+  $('#modal-importar').showModal();
+}));
+$('#btn-imp-cancelar').addEventListener('click', () => $('#modal-importar').close());
+$('#form-importar').addEventListener('submit', async e => {
+  e.preventDefault();
+  const arquivo = $('#imp-arquivo').files[0];
+  if (!arquivo) return;
+  const formato = arquivo.name.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'csv';
+  const botao = $('#btn-imp-enviar');
+  botao.disabled = true; botao.textContent = 'Importando...';
+  try {
+    const res = await fetch('/api/importar?formato=' + formato, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: await arquivo.arrayBuffer()
+    });
+    const dados = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(dados.erro || 'Falha ao importar a planilha.');
+    const box = $('#imp-resultado');
+    box.hidden = false;
+    box.innerHTML = `<strong>✅ ${dados.inseridos} transação(ões) importada(s).</strong>` +
+      (dados.ignorados ? `<br><small>${dados.ignorados} linha(s) ignorada(s):</small><ul class="imp-erros">${dados.erros.map(e2 => `<li>${esc(e2)}</li>`).join('')}</ul>` : '');
+    toast(dados.inseridos ? `${dados.inseridos} transação(ões) importada(s)!` : 'Nenhuma linha válida na planilha.', !dados.inseridos);
+    if (dados.inseridos) {
+      await Promise.all([carregarTransacoes(), gerarRelatorio(), carregarArmazenamento()]);
+    }
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    botao.disabled = false; botao.textContent = 'Importar';
+  }
+});
+
 window.excluirTrans = async id => {
   if (!await confirmarAcao('Esta transação será removida do financeiro.', { titulo: 'Excluir transação', botao: 'Excluir' })) return;
   try { await api('/transacoes/' + id, { method: 'DELETE' }); toast('Transação excluída.'); carregarTransacoes(); }
@@ -449,10 +666,12 @@ async function gerarRelatorio() {
 
 function exportarCSV() {
   if (!window._relAtual) return toast('Gere o relatório primeiro.', true);
-  const { mes, ano } = periodoAtual();
+  // Exporta exatamente o período e o filtro do relatório gerado (não os controles da tela).
+  const { ano, mes } = window._relAtual.periodo || {};
+  if (!ano) return toast('Gere o relatório primeiro.', true);
   const qs = new URLSearchParams({ ano, formato: 'csv' });
-  if ($('#rel-tipo').value === 'mes' && mes) qs.set('mes', mes);
-  if ($('#rel-cat').value) qs.set('categoria', $('#rel-cat').value);
+  if (mes) qs.set('mes', mes);
+  if (window._relAtual.filtroCategoria) qs.set('categoria', window._relAtual.filtroCategoria);
 
   // precisa do header Authorization: busca como blob
   fetch('/api/relatorios?' + qs)
@@ -578,14 +797,8 @@ window.aportarMeta = async id => {
   if (v == null) return;
   const aporte = valorBR(v);
   if (!Number.isFinite(aporte) || aporte <= 0) return toast('Informe um valor válido para o aporte.', true);
-  const metas = await api('/planejamento/metas');
-  const m = metas.find(x => x.id === id);
   try {
-    await api('/planejamento/metas/' + id, {
-      method: 'PUT', body: {
-        valor_atual: Math.round((Number(m.valor_atual) + aporte) * 100) / 100, concluida: Math.round((Number(m.valor_atual) + aporte) * 100) / 100 >= Number(m.valor_alvo)
-      }
-    });
+    await api('/planejamento/metas/' + id + '/aportar', { method: 'POST', body: { valor: aporte } });
     toast('Aporte registrado!'); carregarPlanejamento();
   } catch (err) { toast(err.message, true); }
 };
@@ -884,7 +1097,7 @@ async function carregarSilagem() {
     <td>${kg ? `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '—'}</td>
     <td>${Number(s.quantidade_toneladas).toFixed(2).replace('.', ',')} t</td>
     <td class="valor-des">${Number(s.custo) > 0 ? BRL(s.custo) : '—'}</td>
-    <td><button class="btn btn-perigo" data-acao="excluirSilagem" data-id="${s.id}">Excluir</button></td></tr>`;
+    <td><span class="tag pago" title="O histórico de silagem é preservado; registre uma perda ou correção como nova movimentação.">🔒 fixo</span></td></tr>`;
   }).join('')
     : '<tr><td colspan="9">Nenhum registro de silagem. Clique em “+ Registrar silagem”.</td></tr>';
 }
@@ -1020,9 +1233,9 @@ async function carregarContasPagar() {
   $('#lista-contas-pagar').innerHTML = d.contas.length ? d.contas.map(c => `
     <div class="card">
       <div class="linha-item">
-        <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}
-          <small>${c.parcelas}× de ${BRL(c.valor_total / c.parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
-      <div class="progresso-parcelas" title="${c.parcelas - c.parcelas.filter?.length ?? 0} de ${c.parcelas} pagas"><div class="progresso-fill" style="width:${Math.round(c.pago / c.valor_total * 100)}%"></div></div>
+        <div class="info"><strong>${esc(c.titulo)}</strong>${c.local ? `<small> · 📍 ${esc(c.local)}</small>` : ''}${c.em_atraso ? ` <span class="tag atrasada">⏰ ${c.em_atraso} em atraso</span>` : ''}
+          <small>${c.total_parcelas}× de ${BRL(c.valor_total / c.total_parcelas)} — falta ${BRL(c.falta)} de ${BRL(c.valor_total)}${c.proximo_vencimento ? ` · próximo venc. ${fmtData(c.proximo_vencimento)}` : ''}</small></div>
+      <div class="progresso-parcelas" title="${c.total_parcelas - c.parcelas.filter(p => p.paga).length} de ${c.total_parcelas} pagas"><div class="progresso-fill" style="width:${Math.round(c.pago / c.valor_total * 100)}%"></div></div>
         <button class="btn btn-perigo" data-acao="excluirContaPagar" data-id="${c.id}">Excluir</button>
       </div>
       <div class="parcelas-grid">
@@ -1101,14 +1314,23 @@ async function carregarResultados() {
     <div class="card card-resumo vermelho"><div class="rotulo">🗓️ Despesas no período</div><div class="valor valor-des">${BRL(resumo.despesas)}</div></div>
     <div class="card card-resumo azul"><div class="rotulo">↔️ Variação de receitas vs. mesmo período anterior</div><div class="valor">${variacao}</div></div>`;
 
-  const chaves = r.serie.map(s => rotuloMes(s.mes));
+  // completa meses sem movimento no intervalo ano-1..ano para o eixo ficar contínuo
+  const mapaSerie = new Map(r.serie.map(s => [s.mes, s]));
+  const serieCompleta = [];
+  for (let m = 1; m <= 24; m++) {
+    const a = ano - 1 + Math.floor((m - 1) / 12), mm = ((m - 1) % 12) + 1;
+    const chave = `${a}-${String(mm).padStart(2, '0')}`;
+    serieCompleta.push(mapaSerie.get(chave) || { mes: chave, receitas: 0, despesas: 0, saldo: 0, margem: 0 });
+  }
+  const chaves = serieCompleta.map(s => rotuloMes(s.mes));
+  const saldoSerie = serieCompleta.map(s => s.saldo);
   graficos.desemp?.destroy();
   graficos.desemp = new Chart($('#graf-desemp'), {
     type: 'bar',
     data: {
       labels: chaves, datasets: [{
-        label: 'Saldo mensal', data: r.serie.map(s => s.saldo),
-        backgroundColor: r.serie.map(s => s.saldo >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6
+        label: 'Saldo mensal', data: saldoSerie,
+        backgroundColor: saldoSerie.map(v => v >= 0 ? '#2e7d32' : '#c0392b'), borderRadius: 6
       }]
     },
     options: opcoesGrafico()
@@ -1160,7 +1382,8 @@ document.addEventListener('click', event => {
   if (!button) return;
   const actions = { abrirModal, excluirTrans: window.excluirTrans, irPagina: window.irPagina,
     excluirOrc: window.excluirOrc, aportarMeta: window.aportarMeta, excluirMeta: window.excluirMeta,
-    realizarProj: window.realizarProj, excluirProj: window.excluirProj };
+    realizarProj: window.realizarProj, excluirProj: window.excluirProj,
+    editarCategoria: window.editarCategoria, excluirCategoria: window.excluirCategoria };
   const actions2 = { excluirMovGado: window.excluirMovGado, pagarParcela: window.pagarParcela,
     estornarParcela: window.estornarParcela, excluirContaPagar: window.excluirContaPagar,
     duplicarTrans: window.duplicarTrans, excluirLocal: window.excluirLocal,

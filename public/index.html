@@ -74,7 +74,7 @@
 
     <main class="principal">
       <header class="topo">
-        <button id="btn-menu" class="btn-menu" aria-label="Abrir menu">☰</button>
+        <button id="btn-menu" class="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
         <h2 id="titulo-pagina">Dashboard</h2>
         <div class="filtros-periodo">
           <select id="filtro-mes" aria-label="Mês"></select>
@@ -87,19 +87,46 @@
       <section id="pagina-dashboard" class="pagina ativo">
         <div class="hero-dashboard">
           <div class="hero-conteudo">
-            <span class="hero-selo">FAZENDA ALTO ALEGRE · GESTÃO</span>
-            <h3>Uma visão clara da sua fazenda.</h3>
-            <p>Acompanhe o caixa, as contas e a operação em um só lugar.</p>
+            <span class="hero-selo"><span class="hero-sinal" aria-hidden="true"></span> GESTÃO RURAL · FAZENDA ALTO ALEGRE</span>
+            <h3>O essencial da fazenda, em uma visão.</h3>
+            <p>Caixa, compromissos e rebanho acompanhados em um só lugar.</p>
           </div>
-          <button class="btn btn-destaque" id="btn-dashboard-trans">+ Novo lançamento</button>
+          <div class="hero-paisagem" aria-hidden="true">
+            <svg viewBox="0 0 300 150" fill="none">
+              <path d="M12 128c45-36 83-35 127-7 40-35 91-35 149-1" />
+              <path d="M15 139c52-23 96-20 133 1 43-23 86-24 137-3" />
+              <path d="M112 120V79l30-25 31 25v41M122 120V88h40v32M134 88v17h16V88" />
+              <path d="M189 116V74m0 12c-20-10-19-26-19-26 16 2 24 11 22 23m-3 15c18-12 30-7 30-7-8 15-18 20-30 17" />
+              <circle cx="238" cy="39" r="13" />
+            </svg>
+          </div>
+          <button class="btn btn-destaque" id="btn-dashboard-trans">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Novo lançamento
+          </button>
         </div>
-        <div class="dashboard-notas"><p>O saldo considera movimentações pagas. Contas pendentes aparecem separadamente.</p><span class="atualizado-em" id="dash-atualizado"></span></div>
-        <div class="cards" id="cards-resumo"></div>
+        <div class="dashboard-notas">
+          <div><span class="dashboard-contexto">RESUMO DO PERÍODO</span><p>O saldo considera movimentações pagas; contas pendentes aparecem separadamente.</p></div>
+          <span class="atualizado-em" id="dash-atualizado"></span>
+        </div>
+        <div class="cards dashboard-kpis" id="cards-resumo"></div>
         <div class="grade-graficos">
-          <div class="card grafico-card"><h3>Receitas × Despesas (12 meses)</h3><canvas id="graf-linha"></canvas></div>
-          <div class="card grafico-card"><h3>Despesas por categoria</h3><canvas id="graf-categorias"></canvas></div>
-          <div class="card grafico-card"><h3>Evolução do saldo</h3><canvas id="graf-saldo"></canvas></div>
-          <div class="card" id="card-pendentes"><h3>Contas pendentes</h3><div id="lista-pendentes"></div></div>
+          <div class="card grafico-card grafico-principal">
+            <div class="dashboard-chart-heading"><div><span>DESEMPENHO FINANCEIRO</span><h3>Receitas e despesas</h3></div><small>Últimos 12 meses</small></div>
+            <canvas id="graf-linha"></canvas>
+          </div>
+          <div class="card grafico-card grafico-categorias">
+            <div class="dashboard-chart-heading"><div><span>COMPOSIÇÃO</span><h3>Despesas por categoria</h3></div></div>
+            <canvas id="graf-categorias"></canvas>
+          </div>
+          <div class="card grafico-card grafico-saldo">
+            <div class="dashboard-chart-heading"><div><span>RESULTADO</span><h3>Evolução do saldo</h3></div></div>
+            <canvas id="graf-saldo"></canvas>
+          </div>
+          <div class="card dashboard-pendentes" id="card-pendentes">
+            <div class="dashboard-chart-heading"><div><span>ACOMPANHAMENTO</span><h3>Contas pendentes</h3></div></div>
+            <div id="lista-pendentes"></div>
+          </div>
         </div>
       </section>
 
@@ -111,12 +138,14 @@
           <select id="filtro-status"><option value="">Todos os status</option><option value="pago">Pago</option><option value="pendente">Pendente</option><option value="cancelado">Cancelado</option></select>
           <select id="filtro-cat-trans"></select>
           <button class="btn btn-primario" id="btn-nova-trans">+ Nova transação</button>
+          <button class="btn btn-dourado" id="btn-importar">⬆ Importar planilha</button>
         </div>
         <div class="card tabela-card">
           <table id="tabela-trans">
             <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Forma</th><th>Status</th><th>Valor</th><th>Ações</th></tr></thead>
             <tbody></tbody>
           </table>
+          <div id="transacoes-cards" class="transacoes-cards" aria-label="Lançamentos"></div>
           <div class="paginacao" id="paginacao"></div>
         </div>
       </section>
@@ -129,6 +158,7 @@
           <button class="btn btn-primario" id="btn-rel-gerar">Gerar</button>
           <button class="btn btn-dourado" id="btn-rel-csv">⬇ Exportar CSV</button>
           <button class="btn btn-dourado" id="btn-rel-excel">⬇ Baixar Excel geral</button>
+          <button class="btn btn-dourado" id="btn-importar-rel">⬆ Importar planilha</button>
         </div>
         <div class="cards" id="rel-resumo"></div>
         <div class="grade-graficos">
@@ -195,7 +225,8 @@
             <input type="text" id="categoria-nome" placeholder="Nome da categoria" maxlength="80" required>
             <select id="categoria-tipo" required><option value="despesa">Despesa</option><option value="receita">Receita</option></select>
             <label class="campo-cor">Cor <input type="color" id="categoria-cor" value="#2e7d32"></label>
-            <button class="btn btn-primario">Adicionar categoria</button>
+            <button type="submit" class="btn btn-primario">Adicionar categoria</button>
+            <button type="button" class="btn" id="btn-cancelar-categoria" hidden>Cancelar ediÃ§Ã£o</button>
           </form>
           <div class="card" id="lista-categorias"></div>
         </div>
@@ -294,6 +325,24 @@
         <span class="rodape-dica">Dados protegidos no seu banco privado · relatórios exportáveis a qualquer momento</span>
       </footer>
     </main>
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Navegação principal">
+      <button type="button" class="mobile-nav-item ativo" data-pagina="dashboard" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-pagina="transacoes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="9"/></svg>
+        <span>Lançamentos</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-pagina="relatorios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m8 10V5m8 14v-7"/><path d="M2 19h20"/></svg>
+        <span>Relatórios</span>
+      </button>
+      <button type="button" class="mobile-nav-item mobile-nav-menu" id="mobile-nav-menu" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <span>Menu</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Modal de transação -->
@@ -327,6 +376,22 @@
       <div class="modal-acoes">
         <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
         <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal de importar planilha -->
+  <dialog id="modal-importar">
+    <form id="form-importar">
+      <h3>Importar transações de planilha</h3>
+      <p class="dica-modal">Envie um arquivo <strong>.xlsx</strong> ou <strong>.csv</strong> com as colunas: Data, Tipo (Receita/Despesa), Descrição, Valor, Status, Categoria, Vencimento, Forma de pagamento e Observações. Funciona com a mesma planilha gerada pelo botão “Baixar Excel geral”.</p>
+      <label>Arquivo da planilha
+        <input type="file" id="imp-arquivo" accept=".xlsx,.csv" required>
+      </label>
+      <div id="imp-resultado" class="imp-resultado" hidden></div>
+      <div class="modal-acoes">
+        <button type="button" class="btn" id="btn-imp-cancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primario" id="btn-imp-enviar">Importar</button>
       </div>
     </form>
   </dialog>

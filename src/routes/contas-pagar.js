@@ -18,9 +18,10 @@ router.get('/', async (req, res) => {
   if (ano !== null && !v.integer(ano, 1900, 9998)) return res.status(400).json({ erro: 'Ano inválido.' });
   const where = ano ? 'AND extract(year from cp.criado_em) <= $2' : '';
   const { rows } = await pool.query(
-    `SELECT cp.id, cp.titulo, cp.local, cp.valor_total, cp.parcelas, cp.observacoes, cp.criado_em,
+    `SELECT cp.id, cp.titulo, cp.local, cp.valor_total, cp.parcelas AS total_parcelas, cp.observacoes, cp.criado_em,
             coalesce(sum(CASE WHEN p.paga THEN p.valor END),0)::float AS pago,
             coalesce(sum(CASE WHEN NOT p.paga THEN p.valor END),0)::float AS falta,
+            count(*) FILTER (WHERE NOT p.paga AND p.vencimento < CURRENT_DATE)::int AS em_atraso,
             min(p.vencimento) FILTER (WHERE NOT p.paga) AS proximo_vencimento,
             json_agg(json_build_object('id',p.id,'numero',p.numero,'valor',p.valor::float,
               'vencimento',p.vencimento,'paga',p.paga,'paga_em',p.paga_em,'forma',p.forma,'transacao_id',p.transacao_id)
@@ -41,7 +42,7 @@ router.post('/', async (req, res) => {
   if (!v.text(b.titulo, 120) || !v.money(b.valor_total) || !v.date(b.primeiro_vencimento) ||
     !v.integer(nParcelas, 1, 120) || (b.local !== undefined && !v.text(b.local, 120)) ||
     (b.observacoes !== undefined && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ||
-    (b.forma && !['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'].includes(b.forma)))
+    (b.forma && !v.formaPagamento(b.forma)))
     return res.status(400).json({ erro: 'Dados da conta inválidos.' });
   const total = Number(b.valor_total);
   const base = Math.floor(total * 100 / nParcelas) / 100; // parcela sem centavos quebrados
@@ -69,7 +70,7 @@ router.post('/', async (req, res) => {
 // PATCH /api/contas-pagar/parcela/:id/pagar — baixa a parcela e lança a despesa paga (cai em todos os relatórios)
 router.patch('/parcela/:id/pagar', async (req, res) => {
   const b = req.body || {};
-  if (b.forma && !['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'].includes(b.forma))
+  if (b.forma && !v.formaPagamento(b.forma))
     return res.status(400).json({ erro: 'Forma de pagamento inválida.' });
   const client = await pool.connect();
   try {
@@ -84,7 +85,7 @@ router.patch('/parcela/:id/pagar', async (req, res) => {
     if (!v.date(pagaEm)) { await client.query('ROLLBACK'); return res.status(400).json({ erro: 'Data efetiva do pagamento inválida.' }); }
     const { rows: cat } = await client.query(
       `INSERT INTO categorias (nome,tipo,cor) VALUES ('Contas a Pagar','despesa','#c0392b')
-       ON CONFLICT (nome) DO UPDATE SET tipo='despesa' RETURNING id`);
+       ON CONFLICT (nome,tipo) DO UPDATE SET nome=categorias.nome RETURNING id`);
     const descricao = p.parcelas > 1 ? `${p.titulo} — parcela ${p.numero}/${p.parcelas}` : p.titulo;
     const { rows: [transacao] } = await client.query(
       `INSERT INTO transacoes (usuario_id,tipo,categoria_id,descricao,valor,data,vencimento,status,forma_pagamento,observacoes)

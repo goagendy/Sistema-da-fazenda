@@ -11,8 +11,9 @@ for (const method of ['get', 'post', 'delete']) {
 }
 router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 
-// GET /api/checklist — histórico permanente dos itens existentes
+// GET /api/checklist — apaga itens arquivados há mais de 1 dia e lista o restante
 router.get('/', async (req, res) => {
+  await pool.query('DELETE FROM checklist WHERE usuario_id=$1 AND expira_em IS NOT NULL AND expira_em < now()', [req.usuario.id]);
   const { rows } = await pool.query(
     'SELECT * FROM checklist WHERE usuario_id=$1 ORDER BY feito ASC, id DESC', [req.usuario.id]);
   res.json({ itens: rows });
@@ -38,7 +39,10 @@ router.patch('/:id', async (req, res) => {
   const feito = alterarFeito ? b.feito : null;
   const titulo = alterarTitulo ? b.titulo.trim() : null;
   const { rows } = await pool.query(
-    'UPDATE checklist SET titulo=COALESCE($1,titulo), feito=COALESCE($2,feito), feito_em=CASE WHEN $2 IS NULL THEN feito_em WHEN $2 THEN now() ELSE NULL END, expira_em=NULL WHERE id=$3 AND usuario_id=$4 RETURNING *',
+    `UPDATE checklist SET titulo=COALESCE($1,titulo), feito=COALESCE($2,feito),
+            feito_em=CASE WHEN $2 IS NULL THEN feito_em WHEN $2 THEN now() ELSE NULL END,
+            expira_em=CASE WHEN $2 IS TRUE THEN now() + interval '1 day' ELSE NULL END
+      WHERE id=$3 AND usuario_id=$4 RETURNING *`,
     [titulo, feito, req.params.id, req.usuario.id]);
   if (!rows[0]) return res.status(404).json({ erro: 'Item não encontrado.' });
   res.json(rows[0]);

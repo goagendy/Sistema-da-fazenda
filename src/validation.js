@@ -15,4 +15,7 @@ function period(query) {
   const ate = m ? `${a}-${String(m).padStart(2, '0')}-${new Date(Date.UTC(a, m, 0)).getUTCDate()}` : `${a}-12-31`;
   return { ano: a, mes: m, de, ate };
 }
-module.exports = { text, money, integer, date, period };
+// Lista única de formas de pagamento aceitas em todo o sistema (transações, gado, contas, importação).
+const FORMAS_PAGAMENTO = ['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'];
+const formaPagamento = v => FORMAS_PAGAMENTO.includes(v);
+module.exports = { text, money, integer, date, period, FORMAS_PAGAMENTO, formaPagamento };

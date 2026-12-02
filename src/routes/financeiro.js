@@ -119,11 +119,36 @@ router.get('/dashboard', async (req, res) => {
     const receitas = tot.find(r => r.tipo === 'receita')?.total || 0;
     const despesas = tot.find(r => r.tipo === 'despesa')?.total || 0;
 
+    // Pendências por vencimento (não pela data de lançamento): qualquer conta pendente
+    // vencida ou a vencer aparece, independentemente do período filtrado.
     const { rows: pend } = await pool.query(
       `SELECT
          coalesce(sum(valor),0)::float AS pagar,
          count(*)::int AS qtd
-       FROM transacoes WHERE usuario_id=$1 AND tipo='despesa' AND status='pendente' AND data BETWEEN $2 AND $3`, [uid, de, ate]);
+       FROM transacoes WHERE usuario_id=$1 AND tipo='despesa' AND status='pendente' AND (vencimento IS NULL OR vencimento <= $2::date)`, [uid, ate]);
+    // Parcelas de contas a pagar em aberto não viram transação até serem pagas: somam na pendência.
+    const { rows: parc } = await pool.query(
+      `SELECT coalesce(sum(p.valor),0)::float AS pagar, count(*)::int AS qtd
+       FROM parcelas_contas p JOIN contas_pagar cp ON cp.id = p.conta_id
+       WHERE cp.usuario_id=$1 AND NOT p.paga`, [uid]);
+    const aPagar = pend[0].pagar + parc[0].pagar;
+    const pendentesQtd = pend[0].qtd + parc[0].qtd;
+
+    // pendentes próximas (vencimento), incluindo parcelas em aberto como itens pendentes
+    const { rows: proximasTrans } = await pool.query(
+      `SELECT t.*, c.nome AS categoria_nome FROM transacoes t
+       LEFT JOIN categorias c ON c.id = t.categoria_id
+       WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pendente' AND (t.vencimento IS NULL OR t.vencimento <= $2::date)
+       ORDER BY t.vencimento NULLS LAST, t.data ASC LIMIT 8`, [uid, ate]);
+    const { rows: proximasParcelas } = await pool.query(
+      `SELECT p.vencimento AS data, p.vencimento, p.valor::float AS valor,
+              CASE WHEN cp.parcelas > 1 THEN cp.titulo || ' — parcela ' || p.numero || '/' || cp.parcelas ELSE cp.titulo END AS descricao
+       FROM parcelas_contas p JOIN contas_pagar cp ON cp.id = p.conta_id
+       WHERE cp.usuario_id=$1 AND NOT p.paga ORDER BY p.vencimento ASC LIMIT 8`, [uid]);
+    const proximasTodas = [...proximasTrans.map(t => ({ ...t, origem: 'transacao' })),
+                           ...proximasParcelas.map(p => ({ ...p, origem: 'parcela', status: 'pendente' }))]
+      .sort((a, b) => String(a.vencimento ?? a.data ?? '9999-12-31').localeCompare(String(b.vencimento ?? b.data ?? '9999-12-31')))
+      .slice(0, 8);
 
     // comparativo do mês anterior
     const dePrev = mes ? new Date(Date.UTC(ano, mes - 2, 1)) : new Date(Date.UTC(ano - 1, 0, 1));
@@ -149,12 +174,6 @@ router.get('/dashboard', async (req, res) => {
        WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pago' AND t.data BETWEEN $2 AND $3
        GROUP BY c.nome, c.cor ORDER BY total DESC`, [uid, de, ate]);
 
-    // pendentes próximas (vencimento)
-    const { rows: proximas } = await pool.query(
-      `SELECT t.*, c.nome AS categoria_nome FROM transacoes t
-       LEFT JOIN categorias c ON c.id = t.categoria_id
-       WHERE t.usuario_id=$1 AND t.tipo='despesa' AND t.status='pendente' AND t.data BETWEEN $2 AND $3 ORDER BY t.vencimento NULLS LAST, t.data ASC LIMIT 8`, [uid, de, ate]);
-
     res.json({
       periodo: { ano, mes, de, ate },
       resumo: {
@@ -162,11 +181,11 @@ router.get('/dashboard', async (req, res) => {
         saldoMesAnterior: arredondar(recPrev - desPrev),
         variacaoReceitas: recPrev ? ((receitas - recPrev) / recPrev) * 100 : null,
         variacaoDespesas: desPrev ? ((despesas - desPrev) / desPrev) * 100 : null,
-        aPagar: pend[0].pagar, pendentesQtd: pend[0].qtd
+        aPagar: arredondar(aPagar), pendentesQtd
       },
       serie12: serie,
       despesasPorCategoria: catDesp,
-      pendentesProximas: proximas
+      pendentesProximas: proximasTodas
     });
   } catch (e) {
     if (!e.status) console.error('Falha financeira:', e.code || e.message);
@@ -217,7 +236,7 @@ router.get('/relatorios', async (req, res) => {
       return res.send(csv);
     }
 
-    res.json({ periodo: { ano, mes, de, ate }, resumo, porCategoria, porMes, transacoes: rows });
+    res.json({ periodo: { ano, mes, de, ate }, filtroCategoria: req.query.categoria || null, resumo, porCategoria, porMes, transacoes: rows });
   } catch (e) {
     if (!e.status) console.error('Falha financeira:', e.code || e.message);
     res.status(e.status || 500).json({ erro: 'Erro ao gerar relatório.' });

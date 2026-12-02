@@ -20,7 +20,9 @@ router.use((req,res,next) => {
     (b.categoria_id != null && b.categoria_id !== '' && !v.integer(b.categoria_id)) ||
     (b.prazo && !v.date(b.prazo)) || (b.data_prevista !== undefined && !v.date(b.data_prevista)) ||
     (b.descricao !== undefined && !v.text(b.descricao,200)) || (b.titulo !== undefined && !v.text(b.titulo,120)) ||
-    (b.nome !== undefined && !v.text(b.nome,80)) || (b.cor !== undefined && !/^#[0-9a-f]{6}$/i.test(b.cor)) ||
+    (b.nome !== undefined && !v.text(b.nome,80)) ||
+    (b.tipo !== undefined && !['receita','despesa'].includes(b.tipo)) ||
+    (b.cor !== undefined && !/^#[0-9a-f]{6}$/i.test(b.cor)) ||
     (b.valor !== undefined && !v.money(b.valor)) || (b.valor_alvo !== undefined && !v.money(b.valor_alvo)) ||
     (b.valor_atual !== undefined && !v.money(b.valor_atual,true)) || (b.valor_limite !== undefined && !v.money(b.valor_limite,true)) ||
     (b.mes !== undefined && !v.integer(b.mes,1,12)) || (b.ano !== undefined && !v.integer(b.ano,1900,9998)) ||
@@ -49,7 +51,7 @@ router.post('/categorias', async (req, res) => {
   if (!v.text(nome,80) || !['receita', 'despesa'].includes(tipo)) return res.status(400).json({ erro: 'Dados inválidos.' });
   try {
     const { rows } = await pool.query(
-      'INSERT INTO categorias (nome, tipo, cor) VALUES ($1,$2,$3) ON CONFLICT (nome) DO NOTHING RETURNING *',
+      'INSERT INTO categorias (nome, tipo, cor) VALUES ($1,$2,$3) ON CONFLICT (nome,tipo) DO NOTHING RETURNING *',
       [nome.trim(), tipo, cor || '#2e7d32']);
     if (!rows[0]) return res.status(409).json({ erro: 'Categoria já existente.' });
     res.status(201).json(rows[0]);
@@ -57,6 +59,42 @@ router.post('/categorias', async (req, res) => {
 });
 
 // ---------- Orçamentos ----------
+// Update and delete category records.
+router.put('/categorias/:id', async (req, res) => {
+  const { nome, tipo, cor } = req.body || {};
+  if (!v.text(nome,80) || (tipo !== undefined && !['receita','despesa'].includes(tipo)) ||
+      (cor !== undefined && !/^#[0-9a-f]{6}$/i.test(cor)))
+    return res.status(400).json({ erro: 'Informe nome, tipo e cor vÃ¡lidos.' });
+  try {
+    if (tipo !== undefined) {
+      const { rows: [atual] } = await pool.query('SELECT tipo FROM categorias WHERE id=$1', [req.params.id]);
+      if (!atual) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+      if (atual.tipo !== tipo) {
+        const { rowCount } = await pool.query(
+          `SELECT 1 FROM transacoes WHERE categoria_id=$1
+           UNION ALL SELECT 1 FROM orcamentos WHERE categoria_id=$1
+           UNION ALL SELECT 1 FROM despesas_projetadas WHERE categoria_id=$1 LIMIT 1`, [req.params.id]);
+        if (rowCount) return res.status(409).json({ erro: 'NÃ£o Ã© possÃ­vel mudar o tipo de uma categoria vinculada a movimentaÃ§Ãµes ou planejamento.' });
+      }
+    }
+    const { rows } = await pool.query(
+      `UPDATE categorias SET nome=$1, tipo=coalesce($2,tipo), cor=coalesce($3,cor)
+       WHERE id=$4 RETURNING *`,
+      [nome.trim(), tipo || null, cor || null, req.params.id]);
+    if (!rows[0]) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+    res.json(rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ erro: 'JÃ¡ existe uma categoria com esse nome neste tipo.' });
+    res.status(500).json({ erro: 'Erro ao atualizar categoria.' });
+  }
+});
+
+router.delete('/categorias/:id', async (req, res) => {
+  const { rowCount } = await pool.query('DELETE FROM categorias WHERE id=$1', [req.params.id]);
+  if (!rowCount) return res.status(404).json({ erro: 'Categoria nÃ£o encontrada.' });
+  res.json({ ok: true });
+});
+
 router.get('/orcamentos', async (req, res) => {
   const hoje = new Date();
   const ano = parseInt(req.query.ano) || hoje.getFullYear();
@@ -103,6 +141,19 @@ router.post('/metas', async (req, res) => {
     'INSERT INTO metas (usuario_id,titulo,valor_alvo,valor_atual,prazo,concluida) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
     [req.usuario.id, titulo.trim(), Number(valor_alvo), Number(valor_atual) || 0, prazo || null, Number(valor_atual || 0) >= Number(valor_alvo)]);
   res.status(201).json(rows[0]);
+});
+
+// POST /planejamento/metas/:id/aportar — soma atômica no valor atual (evita corrida entre abas)
+router.post('/metas/:id/aportar', async (req, res) => {
+  const valor = Number(req.body?.valor);
+  if (!(valor > 0) || !v.money(valor)) return res.status(400).json({ erro: 'Informe um valor de aporte válido.' });
+  const { rows } = await pool.query(
+    `UPDATE metas SET valor_atual = valor_atual + $1,
+            concluida = (valor_atual + $1) >= valor_alvo
+      WHERE id=$2 AND usuario_id=$3 RETURNING *`,
+    [valor, req.params.id, req.usuario.id]);
+  if (!rows[0]) return res.status(404).json({ erro: 'Meta não encontrada.' });
+  res.json(rows[0]);
 });
 
 router.put('/metas/:id', async (req, res) => {

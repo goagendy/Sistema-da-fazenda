@@ -31,7 +31,7 @@ async function seed() {
       }
     }
     for (const [tipo, cats] of [['receita', CATEGORIAS_RECEITA], ['despesa', CATEGORIAS_DESPESA]]) {
-      for (const [nome, cor] of cats) await client.query('INSERT INTO categorias (nome,tipo,cor) VALUES ($1,$2,$3) ON CONFLICT (nome) DO NOTHING', [nome,tipo,cor]);
+      for (const [nome, cor] of cats) await client.query('INSERT INTO categorias (nome,tipo,cor) VALUES ($1,$2,$3) ON CONFLICT (nome,tipo) DO NOTHING', [nome,tipo,cor]);
     }
     await client.query('COMMIT');
     console.log('Usuário inicial e categorias conferidos; dados financeiros preservados.');

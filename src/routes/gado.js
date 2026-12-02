@@ -13,20 +13,20 @@ router.param('id', (req, res, next, id) => v.integer(id) ? next() : res.status(4
 
 const TIPOS = ['entrada', 'venda', 'saida'];
 const LOCAIS_TIPOS = ['fazenda', 'curral', 'piquete', 'outro'];
-const FORMAS = ['dinheiro', 'pix', 'boleto', 'cartão', 'transferência', 'crediário'];
+const FORMAS = v.FORMAS_PAGAMENTO;
 const SEXOS = ['macho', 'femea', 'misto', 'nao_informado'];
 const CATEGORIAS = ['bezerro', 'bezerra', 'novilha', 'vaca_leiteira', 'vaca_seca', 'touro', 'boi', 'outros', 'nao_informada'];
 
 async function categoriaGado(client) {
   const { rows } = await client.query(
     `INSERT INTO categorias (nome,tipo,cor) VALUES ('Venda de Gado','receita','#6d4c41')
-     ON CONFLICT (nome) DO UPDATE SET tipo='receita' RETURNING id`);
+     ON CONFLICT (nome,tipo) DO UPDATE SET nome=categorias.nome RETURNING id`);
   return rows[0].id;
 }
 async function categoriaCompraGado(client) {
   const { rows } = await client.query(
     `INSERT INTO categorias (nome,tipo,cor) VALUES ('Compra de Gado','despesa','#8d6e63')
-     ON CONFLICT (nome) DO UPDATE SET tipo='despesa' RETURNING id`);
+     ON CONFLICT (nome,tipo) DO UPDATE SET nome=categorias.nome RETURNING id`);
   return rows[0].id;
 }
 
@@ -89,6 +89,16 @@ router.post('/', async (req, res) => {
         if (!mesmoPedido) { await client.query('ROLLBACK'); return res.status(409).json({ erro: 'Chave já utilizada em outro movimento.' }); }
         await client.query('COMMIT'); return res.status(200).json(existente);
       }
+    }
+    // Trava de saldo: impede venda/saída maior que o rebanho disponível (geral ou por local).
+    await client.query('SELECT pg_advisory_xact_lock($1, 48128)', [req.usuario.id]);
+    const escopoParams = b.local_id ? [req.usuario.id, Number(b.local_id)] : [req.usuario.id];
+    const { rows: [saldo] } = await client.query(
+      `SELECT coalesce(sum(CASE WHEN tipo='entrada' THEN quantidade ELSE -quantidade END),0)::int AS disponivel
+       FROM mov_gado WHERE usuario_id=$1 AND local_id ${b.local_id ? '=$3' : 'IS NULL'}`, escopoParams);
+    if (['venda', 'saida'].includes(b.tipo) && Number(saldo.disponivel) < Number(b.quantidade)) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Quantidade maior que o rebanho disponível nesse escopo.', disponivel: Number(saldo.disponivel) });
     }
     let transacaoId = null;
     if (b.tipo === 'venda' && valor > 0) {

@@ -38,7 +38,7 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await call('/')).status, 200);
     assert.equal((await call('/img/inexistente.svg')).status, 404);
     for (const p of ['/api/dashboard','/api/transacoes','/api/relatorios','/api/resultados','/api/planejamento/categorias','/api/planejamento/metas','/api/planejamento/orcamentos','/api/planejamento/projetadas']) assert.equal((await call(p)).status, 401, p);
-    assert.equal((await call('/api/contas')).status,404);
+    assert.equal((await call('/api/contas')).status,401);
   });
   await t.test('login inválido, válido, cookie HttpOnly e sessão autenticada', async () => {
     assert.equal((await call('/api/auth/login','POST',{ username: {}, password: 'x' })).status,400);
@@ -86,29 +86,34 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     await call('/api/transacoes/'+x.id,'DELETE');
   });
   await t.test('contas, baixa idempotente e resultados anuais', async () => {
-    assert.equal((await call('/api/contas?ano=2026&mes=11')).status,404);
+    assert.equal((await call('/api/contas?ano=2026&mes=11')).status,401);
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH',{paga_em:'2026-11-15'})).status,200);
     assert.equal((await call('/api/transacoes/'+pending.id)).data.data,'2026-11-15');
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH')).status,404);
     const results=await call('/api/resultados?ano=2026'); assert.equal(results.status,200); assert.equal(results.data.anual['2025'].receitas,777); assert.equal(results.data.anual['2026'].despesas,250.15);
   });
   await t.test('contas a pagar vinculam parcela e transação pela data efetiva', async () => {
-    const c=await call('/contas-pagar','POST',{titulo:'Teste vínculo',valor_total:90,parcelas:1,primeiro_vencimento:'2026-11-20'});
+    const c=await call('/api/contas-pagar','POST',{titulo:'Teste vínculo',valor_total:90,parcelas:1,primeiro_vencimento:'2026-11-20'});
     assert.equal(c.status,201);
-    let list=(await call('/contas-pagar')).data.contas;
+    let list=(await call('/api/contas-pagar')).data.contas;
     const parcela=list.find(x=>x.id===c.data.id).parcelas[0];
-    const baixas=await Promise.all([call('/contas-pagar/parcela/'+parcela.id+'/pagar','PATCH',{paga_em:'2026-11-15'}),call('/contas-pagar/parcela/'+parcela.id+'/pagar','PATCH',{paga_em:'2026-11-15'})]);
+    const baixas=await Promise.all([call('/api/contas-pagar/parcela/'+parcela.id+'/pagar','PATCH',{paga_em:'2026-11-15'}),call('/api/contas-pagar/parcela/'+parcela.id+'/pagar','PATCH',{paga_em:'2026-11-15'})]);
     assert.deepEqual(baixas.map(x=>x.status).sort(),[200,409]);
-    list=(await call('/contas-pagar')).data.contas;
+    list=(await call('/api/contas-pagar')).data.contas;
     const paga=list.find(x=>x.id===c.data.id).parcelas[0];
     assert.ok(paga.transacao_id); assert.equal(paga.paga_em,'2026-11-15');
     const t=(await call('/transacoes/'+paga.transacao_id)).data;
     assert.equal(t.data,'2026-11-15'); assert.equal(t.status,'pago');
-    assert.equal((await call('/contas-pagar/parcela/'+parcela.id+'/estornar','PATCH')).status,200);
+    assert.equal((await call('/api/contas-pagar/parcela/'+parcela.id+'/estornar','PATCH')).status,200);
     assert.equal((await call('/transacoes/'+paga.transacao_id)).status,404);
-    assert.equal((await call('/contas-pagar/'+c.data.id,'DELETE')).status,200);
+    assert.equal((await call('/api/contas-pagar/'+c.data.id,'DELETE')).status,200);
   });
   await t.test('gado idempotente, silagem serializada e checklist preservado', async () => {
+    // inventário inicial: 3 cabeças sem local, para permitir venda e testar a trava de saldo
+    const entrada=(await call('/gado','POST',{tipo:'entrada',descricao:'Inventário teste',quantidade:3,data:'2026-11-15'}));
+    assert.equal(entrada.status,201);
+    const semSaldo=await call('/gado','POST',{tipo:'venda',descricao:'Venda sem saldo',quantidade:9,valor:25,data:'2026-11-16'});
+    assert.equal(semSaldo.status,409);
     const key='8a304588-09e4-45c3-82ec-e9b03bc6417a';
     const move={tipo:'venda',descricao:'Venda idempotente teste',quantidade:1,valor:25,data:'2026-11-16'};
     const sendMove=()=>fetch(base+'/api/gado',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(move)});
@@ -116,15 +121,21 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     assert.deepEqual(pair.map(r=>r.status).sort(),[200,201]);
     const firstBody=bodies[0]; assert.equal(bodies[1].id,firstBody.id);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM mov_gado WHERE chave_idempotencia=$1',[key])).rows[0].n,1);
-    assert.equal((await call('/gado/'+firstBody.id,'DELETE')).status,200);
-    const estoque=await call('/silagem','POST',{evento:'colheita',tipo:'milho',quantidade_toneladas:1,data:'2026-11-16'}); assert.equal(estoque.status,201);
+    assert.equal((await call('/api/gado/'+firstBody.id,'DELETE')).status,200);
+    const estoque=await call('/api/silagem','POST',{evento:'colheita',tipo:'milho',quantidade_toneladas:1,data:'2026-11-16'}); assert.equal(estoque.status,201);
     const retirada={evento:'uso',tipo:'milho',quantidade_toneladas:0.75,data:'2026-11-16'};
-    const ret=await Promise.all([call('/silagem','POST',retirada),call('/silagem','POST',retirada)]);
+    const ret=await Promise.all([call('/api/silagem','POST',retirada),call('/api/silagem','POST',retirada)]);
     assert.deepEqual(ret.map(x=>x.status).sort(),[201,409]);
-    assert.equal((await call('/silagem/'+estoque.data.id,'DELETE')).status,409);
-    const item=(await call('/checklist','POST',{titulo:'Histórico permanente'})).data;
+    assert.equal((await call('/api/silagem/'+estoque.data.id,'DELETE')).status,409);
+    const item=(await call('/api/checklist','POST',{titulo:'Histórico permanente'})).data;
     await pool.query("UPDATE checklist SET feito=true, feito_em=now()-interval '3 days', expira_em=now()-interval '2 days' WHERE id=$1",[item.id]);
-    assert.ok((await call('/checklist')).data.itens.some(x=>x.id===item.id));
+    // item arquivado há mais de 1 dia é apagado na primeira listagem (promessa da UI)
+    assert.ok(!(await call('/api/checklist')).data.itens.some(x=>x.id===item.id));
+    // item arquivado dentro do prazo continua no histórico
+    const item2=(await call('/api/checklist','POST',{titulo:'Arquivado recente'})).data;
+    await pool.query("UPDATE checklist SET feito=true, feito_em=now(), expira_em=now()+interval '20 hours' WHERE id=$1",[item2.id]);
+    assert.ok((await call('/api/checklist')).data.itens.some(x=>x.id===item2.id));
+    await pool.query('DELETE FROM checklist WHERE id=$1',[item2.id]);
   });
   await t.test('orçamentos, metas e despesas projetadas', async () => {
     const b=await call('/api/planejamento/orcamentos','POST',{categoria_id:desCat,ano:2026,mes:11,valor_limite:500}); assert.equal(b.status,201);

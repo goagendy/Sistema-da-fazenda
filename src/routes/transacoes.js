@@ -8,7 +8,7 @@ const router = express.Router();
 router.use(autenticar);
 
 function validar(b) {
-  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !['dinheiro','pix','boleto','cartão','transferência'].includes(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
+  return !v.text(b.descricao,200) || !v.money(b.valor) || !v.date(b.data) || (b.vencimento && !v.date(b.vencimento)) || !['receita','despesa'].includes(b.tipo) || !['pago','pendente','cancelado'].includes(b.status) || !v.formaPagamento(b.forma_pagamento) || (b.categoria_id && !v.integer(b.categoria_id)) || (b.observacoes != null && (typeof b.observacoes !== 'string' || b.observacoes.length > 5000)) ? ['Dados da transação inválidos.'] : [];
 }
 router.param('id', (req,res,next,id) => v.integer(id) ? next() : res.status(400).json({ erro: 'ID inválido.' }));
 router.get('/:id', async (req,res,next) => {

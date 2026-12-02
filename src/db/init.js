@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
 
 CREATE TABLE IF NOT EXISTS categorias (
   id SERIAL PRIMARY KEY,
-  nome VARCHAR(80) NOT NULL UNIQUE,
+  nome VARCHAR(80) NOT NULL,
   tipo VARCHAR(10) NOT NULL CHECK (tipo IN ('receita','despesa')),
   cor VARCHAR(9) NOT NULL DEFAULT '#2e7d32'
 );
@@ -213,6 +213,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_movgado_idempotencia ON mov_gado(usuario_i
 CREATE INDEX IF NOT EXISTS idx_parcelas_conta_paga ON parcelas_contas(conta_id, paga);
 `;
 
+const MIGRACAO_CATEGORIAS = `
+ALTER TABLE categorias DROP CONSTRAINT IF EXISTS categorias_nome_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_categorias_nome_tipo ON categorias(nome, tipo);
+`;
+
 async function init() {
   const client = await pool.connect();
   try {
@@ -220,6 +225,7 @@ async function init() {
     await client.query(MIGRACAO_GADO);
     await client.query(MIGRACAO_SILAGEM);
     await client.query(MIGRACAO_INTEGRIDADE);
+    await client.query(MIGRACAO_CATEGORIAS);
     console.log('✅ Schema criado/verificado com sucesso.');
   } finally {
     client.release();
