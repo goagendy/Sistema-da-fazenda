@@ -58,7 +58,8 @@
         <div><strong>Fazenda</strong><small>Alto Alegre</small></div>
       </div>
       <nav>
-        <a href="#" data-pagina="dashboard" class="ativo">📊 Dashboard</a>
+        <a href="#" data-pagina="home" class="ativo">🏡 Home</a>
+        <a href="#" data-pagina="dashboard">📊 Dashboard</a>
         <a href="#" data-pagina="transacoes">💰 Transações</a>
         <a href="#" data-pagina="relatorios">📈 Relatórios</a>
         <a href="#" data-pagina="planejamento">🎯 Planejamento</a>
@@ -75,7 +76,7 @@
     <main class="principal">
       <header class="topo">
         <button id="btn-menu" class="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
-        <h2 id="titulo-pagina">Dashboard</h2>
+        <h2 id="titulo-pagina">Home</h2>
         <div class="filtros-periodo">
           <select id="filtro-mes" aria-label="Mês"></select>
           <select id="filtro-ano" aria-label="Ano"></select>
@@ -83,8 +84,48 @@
         <span id="ola-usuario" class="ola"></span>
       </header>
 
+      <!-- HOME -->
+      <section id="pagina-home" class="pagina ativo">
+        <div class="hero-dashboard home-hero">
+          <div class="hero-conteudo">
+            <span class="hero-selo"><span class="hero-sinal" aria-hidden="true"></span> FAZENDA ALTO ALEGRE · BEM-VINDO DE VOLTA</span>
+            <h3 id="home-saudacao">Bom dia, produtor.</h3>
+            <p id="home-frase">A fazenda já está organizada para você. Comece o dia conferindo o essencial.</p>
+          </div>
+          <div class="hero-paisagem" aria-hidden="true">
+            <svg viewBox="0 0 300 150" fill="none">
+              <circle cx="244" cy="34" r="15" />
+              <path d="M240 34l6-6m-6 6l6 6m-6-6l-6-6m6 6l-6 6m14-3h8m-22 0h-8m12 10v8m0-26v-8" />
+              <path d="M10 126c40-30 70-32 105-12 30-24 70-24 100-4 30 18 55 14 75 6" />
+              <path d="M96 126V88l24-20 24 20v38M108 126v-24h24v24M114 108h12v10h-12z" />
+              <path d="M210 124V96h50v28M214 96v-10l20-10 22 10v10m-30 28v-14h16v14" />
+            </svg>
+          </div>
+          <button class="btn btn-destaque" id="btn-home-trans">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Registrar lançamento
+          </button>
+        </div>
+        <div class="dashboard-notas">
+          <div><span class="dashboard-contexto">PONTO DE PARTIDA</span><p id="home-resumo-dia">Carregando o resumo do dia…</p></div>
+          <span class="atualizado-em" id="home-atualizado"></span>
+        </div>
+        <div class="cards home-cartoes" id="home-cartoes"></div>
+        <div class="home-atalhos">
+          <h3>Atalhos rápidos</h3>
+          <div class="home-atalhos-grade">
+            <button data-pagina="dashboard">📊 <strong>Dashboard</strong><small>Caixa e pendências</small></button>
+            <button data-pagina="gado">🐄 <strong>Rebanho</strong><small>Entradas e saídas</small></button>
+            <button data-pagina="silagem">🌾 <strong>Silagem</strong><small>Estoque em toneladas</small></button>
+            <button data-pagina="checklist">✅ <strong>Checklist</strong><small>Tarefas do dia</small></button>
+            <button data-pagina="contas">📅 <strong>Contas</strong><small>Vencimentos</small></button>
+            <button data-pagina="relatorios">📈 <strong>Relatórios</strong><small>Desempenho</small></button>
+          </div>
+        </div>
+      </section>
+
       <!-- DASHBOARD -->
-      <section id="pagina-dashboard" class="pagina ativo">
+      <section id="pagina-dashboard" class="pagina">
         <div class="hero-dashboard">
           <div class="hero-conteudo">
             <span class="hero-selo"><span class="hero-sinal" aria-hidden="true"></span> GESTÃO RURAL · FAZENDA ALTO ALEGRE</span>
@@ -326,9 +367,9 @@
       </footer>
     </main>
     <nav class="mobile-nav" id="mobile-nav" aria-label="Navegação principal">
-      <button type="button" class="mobile-nav-item ativo" data-pagina="dashboard" aria-current="page">
+      <button type="button" class="mobile-nav-item ativo" data-pagina="home" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
-        <span>Dashboard</span>
+        <span>Home</span>
       </button>
       <button type="button" class="mobile-nav-item" data-pagina="transacoes">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="9"/></svg>

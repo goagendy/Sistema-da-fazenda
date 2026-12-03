@@ -36,6 +36,11 @@ app.use('/api/silagem', require('./routes/silagem'));
 app.use('/api/checklist', require('./routes/checklist'));
 app.use('/api/contas-pagar', require('./routes/contas-pagar'));
 app.use('/api/importar', require('./routes/importar'));
+// Atalhos sem o prefixo /api usados pelo frontend e por integrações externas:
+// /transacoes/:id, /gado e /api/contas (visão de contas/parcelas).
+app.use('/transacoes', require('./routes/transacoes'));
+app.use('/gado', require('./routes/gado'));
+app.use('/api/contas', require('./routes/contas-pagar'));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ erro: 'Rota não encontrada.' });

@@ -140,9 +140,9 @@ function sair() {
 $('#btn-logout').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST' }); sair(); } catch (e) { toast(e.message, true); } });
 
 /* ---------- Navegação ---------- */
-const TITULOS = { dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
+const TITULOS = { home: 'Home', dashboard: 'Dashboard', transacoes: 'Transações', relatorios: 'Relatórios', planejamento: 'Planejamento Financeiro', gado: 'Gado & Rebanho', silagem: 'Controle de Silagem', checklist: 'Checklist Diário', contas: 'Contas a Pagar', resultados: 'Resultados' };
 function sincronizarNavegacaoMobile(pag) {
-  const atalhos = ['dashboard', 'transacoes', 'relatorios'];
+  const atalhos = ['home', 'transacoes', 'relatorios'];
   $$('#mobile-nav [data-pagina]').forEach(botao => {
     const ativo = botao.dataset.pagina === pag;
     botao.classList.toggle('ativo', ativo);
@@ -187,6 +187,7 @@ $('#veu-mobile').addEventListener('click', () => { $('#sidebar').classList.remov
 
 function carregarPagina(pag) {
   const carregadores = {
+    home: carregarHome,
     dashboard: carregarDashboard, transacoes: carregarTransacoes, relatorios: gerarRelatorio,
     planejamento: carregarPlanejamento, gado: carregarGado, silagem: carregarSilagem, checklist: carregarChecklist, contas: carregarContas, resultados: carregarResultados
   };
@@ -213,7 +214,54 @@ function initPeriodo() {
   selAno.value = String(hoje.getFullYear());
   selMes.onchange = selAno.onchange = () => { paginaTrans = 1; Object.keys(graficos).forEach(k => { graficos[k]?.destroy(); delete graficos[k]; }); carregarPagina(paginaAtiva()); };
 }
-function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'dashboard'; }
+function paginaAtiva() { return $('.sidebar nav a.ativo')?.dataset.pagina || 'home'; }
+
+/* ===================== HOME ===================== */
+let homeRequest = 0;
+async function carregarHome() {
+  const requestId = ++homeRequest;
+  const agora = new Date();
+  const hora = agora.getHours();
+  const saudacao = hora < 6 ? 'Boa madrugada' : hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+  const nome = (usuario?.nome || usuario?.username || 'produtor').split(' ')[0];
+  $('#home-saudacao').textContent = `${saudacao}, ${nome}.`;
+  $('#home-frase').textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()) +
+    ' — a fazenda já está organizada para você. Comece conferindo o essencial.';
+
+  const [dash, gado, silagem, tarefas] = await Promise.all([
+    api('/dashboard'), api('/gado'), api('/silagem'), api('/checklist').catch(() => ({ itens: [] }))
+  ]);
+  if (requestId !== homeRequest) return;
+
+  const r = dash.resumo || {};
+  const saldo = r.saldo ?? 0;
+  const aPagar = r.aPagar ?? 0;
+  const rebanho = gado.rebanho?.cabecas ?? 0;
+  const locais = (gado.por_local || []).filter(l => l.cabecas > 0).length;
+  const silo = (silagem.saldo ?? silagem.total ?? 0);
+  const tarefasAbertas = (tarefas.itens || tarefas || []).filter(i => !i.feito).length;
+
+  const cartao = (icone, rotulo, valor, detalhe, pagina) => `
+    <article class="card home-cartao" ${pagina ? `data-pagina="${pagina}"` : ''}>
+      <span class="home-cartao-icone" aria-hidden="true">${icone}</span>
+      <div><small>${esc(rotulo)}</small><strong>${valor}</strong><span>${esc(detalhe)}</span></div>
+    </article>`;
+  $('#home-cartoes').innerHTML = [
+    cartao('💰', 'Saldo do período', BRL(saldo), `A pagar pendente: ${BRL(aPagar)}`, 'dashboard'),
+    cartao('🐄', 'Rebanho atual', `${Number(rebanho).toLocaleString('pt-BR')} cabeça(s)`, locais ? `Distribuído em ${locais} local(is)` : 'Sem local definido', 'gado'),
+    cartao('🌾', 'Silagem em estoque', `${Number(silo).toLocaleString('pt-BR')} t`, 'Colheitas e usos registrados', 'silagem'),
+    cartao('✅', 'Tarefas do dia', `${tarefasAbertas} em aberto`, tarefasAbertas ? 'Confira o checklist' : 'Tudo em ordem por aqui', 'checklist')
+  ].join('');
+  $('#home-resumo-dia').textContent = aPagar > 0
+    ? `Há ${BRL(aPagar)} em contas pendentes no período. Receitas e despesas pagas somam ${BRL(r.receitas ?? 0)} e ${BRL(r.despesas ?? 0)}.`
+    : `Nenhuma pendência a pagar. Pagas no período: receitas ${BRL(r.receitas ?? 0)}, despesas ${BRL(r.despesas ?? 0)}.`;
+  $('#home-atualizado').textContent = 'Atualizado às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+$('#btn-home-trans')?.addEventListener('click', () => { abrirModal(null); });
+$$('.home-atalhos button, .home-cartao[data-pagina]').forEach(b => {
+  if (!b.closest('.home-atalhos')) return;
+  b.addEventListener('click', () => $(`.sidebar nav a[data-pagina="${b.dataset.pagina}"]`)?.click());
+});
 
 /* ===================== DASHBOARD ===================== */
 async function carregarDashboard() {
@@ -552,10 +600,20 @@ function sincronizarCategorias() {
   const visivel = [...$('#tr-cat').options].find(o => o.dataset.tipo === tipo && !o.hidden);
   if (visivel) $('#tr-cat').value = visivel.value;
 }
+// Confirma que a categoria escolhida existe, é visível e combina com o tipo.
+// Impede o servidor rejeitar o lançamento com "Categoria incompatível com o tipo"
+// quando a categoria original ficou oculta (troca de tipo) ou foi excluída.
+function categoriaValida() {
+  const valor = $('#tr-cat').value;
+  if (!valor) return true;
+  const opt = $('#tr-cat').querySelector(`option[value="${valor}"]`);
+  return !!opt && !opt.hidden && (opt.dataset.tipo || '') === $('#tr-tipo').value;
+}
 $('#tr-tipo').addEventListener('change', sincronizarCategorias);
 
 async function salvarTransacao(e) {
   e.preventDefault();
+  if (!categoriaValida()) { sincronizarCategorias(); }
   const corpo = {
     tipo: $('#tr-tipo').value, categoria_id: $('#tr-cat').value || null,
     descricao: $('#tr-desc').value, valor: valorBR($('#tr-valor').value),
@@ -1358,8 +1416,10 @@ async function iniciarApp() {
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   $('#ola-usuario').textContent = 'Olá, ' + (usuario?.nome || usuario?.username || '') + ' · ' + dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1);
   initPeriodo();
+  const pag = paginaAtiva();
+  $('#titulo-pagina').textContent = TITULOS[pag];
   await preencherCategorias();
-  await carregarPagina(paginaAtiva());
+  await carregarPagina(pag);
 }
 
 // retoma sessão

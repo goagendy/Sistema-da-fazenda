@@ -1261,3 +1261,31 @@ dialog:not(.modal-pasto) .modal-acoes .btn { min-width: 100px; min-height: 42px;
 @media (max-width: 360px) {
   .mobile-nav-item span { font-size: .68rem; }
 }
+
+/* ===== HOME — boas-vindas da fazenda ===== */
+.home-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.home-cartao { display: flex; align-items: center; gap: 14px; padding: 18px; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+.home-cartao:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(27, 67, 50, .12); }
+.home-cartao-icone { font-size: 2rem; flex: 0 0 auto; }
+.home-cartao small { display: block; color: var(--verde-escuro); opacity: .75; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+.home-cartao strong { display: block; font-size: 1.35rem; color: var(--verde-escuro); margin: 2px 0; }
+.home-cartao span { display: block; font-size: .82rem; opacity: .8; }
+.home-atalhos { margin-top: 20px; }
+.home-atalhos h3 { margin: 0 0 10px; color: var(--verde-escuro); }
+.home-atalhos-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
+.home-atalhos-grade button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border: 1px solid rgba(27, 67, 50, .15); border-radius: 12px; background: var(--creme); cursor: pointer; font: inherit; text-align: left; transition: border-color .15s ease, background .15s ease; }
+.home-atalhos-grade button:hover { border-color: var(--verde); background: #f0f7f1; }
+.home-atalhos-grade strong { color: var(--verde-escuro); font-size: .95rem; }
+.home-atalhos-grade small { opacity: .75; font-size: .78rem; }
+@media (max-width: 860px) {
+  .home-cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .home-cartao { padding: 13px 12px; gap: 10px; }
+  .home-cartao strong { font-size: 1.1rem; }
+  .home-atalhos-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Botão do hero compacto no mobile (Home e Dashboard) */
+@media (max-width: 860px) {
+  .hero-dashboard .btn-destaque { padding: 10px 16px; font-size: .9rem; gap: 6px; }
+  .hero-dashboard .btn-destaque svg { width: 16px; height: 16px; }
+}

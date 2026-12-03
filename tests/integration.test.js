@@ -86,7 +86,8 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     await call('/api/transacoes/'+x.id,'DELETE');
   });
   await t.test('contas, baixa idempotente e resultados anuais', async () => {
-    assert.equal((await call('/api/contas?ano=2026&mes=11')).status,401);
+    // Proteção da visão de contas: sem credenciais deve recusar (401), mesmo com filtros.
+    assert.equal((await call('/api/contas?ano=2026&mes=11','GET',undefined,null)).status,401);
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH',{paga_em:'2026-11-15'})).status,200);
     assert.equal((await call('/api/transacoes/'+pending.id)).data.data,'2026-11-15');
     assert.equal((await call('/api/transacoes/'+pending.id+'/pagar','PATCH')).status,404);
@@ -180,26 +181,30 @@ test('integração HTTP + PostgreSQL real', { skip: !process.env.TEST_DATABASE_U
     page.on('pageerror',e=>errors.push(e.message));
     try {
       await page.goto(base); await page.locator('#login-usuario').fill(process.env.SEED_USERNAME); await page.locator('#login-senha').fill(process.env.SEED_PASSWORD); await page.locator('#form-login button').click();
-      await page.locator('#app').waitFor({state:'visible'}); await page.locator('#cards-resumo .valor').first().waitFor();
+      await page.locator('#app').waitFor({state:'visible'}); await page.locator('#home-cartoes .home-cartao').first().waitFor();
+      // Home é a página inicial do sistema; o dashboard segue acessível pelo menu.
+      assert.equal(await page.locator('#pagina-home .pagina:visible, #pagina-home.ativo').count(),1);
       assert.equal(await page.locator('.pagina:visible').count(),1);
       assert.equal(await page.evaluate(()=>Object.values(graficos).filter(g=>g?.canvas).length),3);
       assert.equal(await page.evaluate(()=>esc('<img src=x onerror=alert(1)>')), '&lt;img src=x onerror=alert(1)&gt;');
       assert.equal(await page.evaluate(()=>localStorage.getItem('token')),null);
       const payload='<img src=x onerror="window.__xss=1">';
       const malicious=(await call('/api/transacoes','POST',movement({descricao:payload,valor:1}))).data;
+      // A partir da Home, abre o lançamento pelo atalho do menu do Dashboard.
+      await page.locator('a[data-pagina=dashboard]').click(); await page.locator('#cards-resumo .valor').first().waitFor();
       await page.locator('#filtro-ano').selectOption('2026'); await page.locator('#filtro-mes').selectOption('11');
       await page.locator('#btn-dashboard-trans').click(); await page.locator('#tr-desc').fill('Lançamento pelo dashboard'); await page.locator('#tr-valor').fill('123.45'); await page.locator('#tr-data').fill('2026-11-04'); await page.locator('#form-trans button[type=submit]').click();
       await page.locator('#modal-trans').waitFor({state:'hidden'}); await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('registrada'));
-      await page.locator('[data-pagina=transacoes]').click(); await page.getByRole('cell',{name:'Lançamento pelo dashboard',exact:true}).waitFor();
+      await page.locator('a[data-pagina=transacoes]').click(); await page.getByRole('cell',{name:'Lançamento pelo dashboard',exact:true}).waitFor();
       const row=page.locator('#tabela-trans tbody tr').filter({hasText:'Lançamento pelo dashboard'}); await row.getByTitle('Editar').click(); await page.locator('#tr-desc').fill('Lançamento editado no navegador'); await page.locator('#form-trans button[type=submit]').click(); await page.locator('#modal-trans').waitFor({state:'hidden'}); await page.getByRole('cell',{name:'Lançamento editado no navegador',exact:true}).waitFor();
       assert.equal(await page.locator('#tabela-trans img').count(),0); assert.equal(await page.evaluate(()=>window.__xss),undefined);
       await call('/api/transacoes/'+malicious.id,'DELETE');
-      await page.locator('[data-pagina=relatorios]').click(); await page.locator('#tabela-rel tbody tr').first().waitFor();
+      await page.locator('a[data-pagina=relatorios]').click(); await page.locator('#tabela-rel tbody tr').first().waitFor();
       const download=page.waitForEvent('download'); await page.locator('#btn-rel-csv').click(); assert.match((await download).suggestedFilename(),/\.csv$/);
-      await page.locator('[data-pagina=planejamento]').click(); await page.locator('#orc-valor').fill('700'); await page.locator('#btn-orc-salvar').click(); await page.locator('#lista-orcamentos .linha-item').first().waitFor();
+      await page.locator('a[data-pagina=planejamento]').click(); await page.locator('#orc-valor').fill('700'); await page.locator('#btn-orc-salvar').click(); await page.locator('#lista-orcamentos .linha-item').first().waitFor();
       await page.locator('[data-aba=metas]').click(); await page.locator('#meta-titulo').fill('Meta no navegador'); await page.locator('#meta-alvo').fill('500'); await page.locator('#meta-atual').fill('50'); await page.locator('#form-meta button').click(); await page.locator('#lista-metas strong').filter({hasText:'Meta no navegador'}).waitFor();
       await page.locator('[data-aba=projetadas]').click(); await page.locator('#proj-desc').fill('Projeção no navegador'); await page.locator('#proj-valor').fill('35'); await page.locator('#proj-data').fill('2026-12-01'); await page.locator('#form-proj button').click(); await page.getByText('Projeção no navegador',{exact:true}).waitFor();
-      for(const p of ['relatorios','planejamento','contas','resultados','dashboard']) { await page.locator(`[data-pagina=${p}]`).click(); await page.waitForTimeout(200); assert.equal(await page.locator('.pagina:visible').count(),1); }
+      for(const p of ['home','relatorios','planejamento','contas','resultados','dashboard']) { await page.locator(`a[data-pagina=${p}]`).click(); await page.waitForTimeout(200); assert.equal(await page.locator('.pagina:visible').count(),1); }
       await page.waitForTimeout(1200);
       assert.equal(await page.evaluate(()=>graficos.linha.data.labels.length),12);
       fs.mkdirSync('artifacts',{recursive:true}); await page.screenshot({path:'artifacts/dashboard-desktop.png',fullPage:true});

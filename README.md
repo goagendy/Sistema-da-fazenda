@@ -35,6 +35,10 @@ Configure `JWT_SECRET` com a chave gerada. Para criar o primeiro usuário, confi
 
 Com PostgreSQL via Docker opcional: `docker compose up -d`. Configure a URL correspondente no `.env`; as credenciais do compose são apenas para desenvolvimento local.
 
+## Páginas
+
+A aplicação abre na **Home**: boas-vindas personalizada, resumo do dia (saldo e pendências, rebanho, silagem e tarefas do checklist) e atalhos para as demais seções. O Dashboard, Transações, Relatórios, Planejamento, Gado & Rebanho, Silagem, Checklist, Contas a Pagar e Resultados ficam no menu lateral (ou na barra inferior no celular).
+
 ## Comportamento financeiro
 
 - Receitas, despesas, saldo, gráficos, relatórios e gasto dos orçamentos usam movimentações **pagas**. Pendências ficam separadas e cancelamentos não compõem o caixa.
